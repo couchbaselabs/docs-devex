@@ -1,6 +1,12 @@
-= Query Using Natural Language
+= Generate {sqlpp} Queries from Natural Language
 :page-topic-type: concept
-:description: Query your data using natural language instead of {sqlpp}, and hold multi-turn conversations with your data using AI chat sessions.
+:description: Use natural language prompts and AI chat sessions to generate {sqlpp} queries. 
+:query-settings: xref:n1ql:n1ql-manage/query-settings.adoc
+:natural_orgid: {query-settings}#natural_orgid
+:natural_cred: {query-settings}#natural_cred
+:natural_config: {query-settings}#natural_config
+
+// TODO(TW): Add natural_config to the request-level parameters on the Query Settings page, and move the field table from this page there.
 
 [abstract]
 {description}
@@ -9,23 +15,314 @@ include::ROOT:partial$component-signpost.adoc[]
 
 == Overview
 
-From Couchbase Server 8.5 and later, you can query your data using natural language requests.
-The Query Service sends your prompt to a large language model (LLM), which converts it into a {sqlpp} query.
-For `SELECT` queries, the service runs it and returns the results as well.
+You can generate {sqlpp} queries from natural language prompts using a large language model (LLM). 
+For example, you can submit prompts such as `How many airlines are based in Europe` or `List the names of all hotels in the same city as an airport` and get their corresponding {sqlpp} statements. 
 
-You can use natural language with the Query Service in the following ways:
+// You can submit prompts through any of these interfaces: cbq shell, SDK, Query REST API, or Query Workbench. 
 
-* <<ask-a-single-question, Ask a single question>> and get an answer immediately.
-* <<have a conversation, Start a conversation>> and ask follow-up questions that build on earlier ones.
-* <<pause-and-resume-a-conversation, Pause a conversation>> to free up resources, and resume it later.
+To submit a prompt, use the xref:n1ql:n1ql-language-reference/using-ai.adoc[`USING AI`] statement.
+Each `USING AI` statement contains one prompt.
+By default, each prompt is independent, and the Query Service does not keep context between prompts.
+
+To ask follow-up questions that build on earlier prompts, use a chat session.
+A chat session is a conversation with the LLM that you start with a xref:n1ql:n1ql-language-reference/begin-chat.adoc[`BEGIN CHAT`] statement and end with an xref:n1ql:n1ql-language-reference/end-chat.adoc[`END CHAT`] statement.
+In a chat session, the Query Service uses the conversation so far as context for each `USING AI` statement.
+This lets you refine your queries iteratively.
+You can pause a chat session and resume it later to manage resources.
+
+In both cases, when you submit a prompt, the Query Service sends it to the LLM you choose to generate the {sqlpp} statement.
+The Query Service then handles the generated statement based on its type:
+
+* `SELECT` statements: The service automatically executes the query and returns both the generated statement and its results.
+* Non-`SELECT` statements: The service returns the generated statement without executing it, allowing you to review the statement before running it manually.
+
+== Key Capabilities
+
+Natural language querying enables you to: 
+
+* Explore data without prior knowledge of the underlying schema. 
+* Accelerate query development for complex joins, aggregate functions, and filter conditions.
+* Iteratively build and refine queries using context-aware chat sessions. 
+* Copy and reuse generated {sqlpp} statements in application code.
+
+== Prerequisites
+
+Before you generate queries from natural language, make sure you have the following:
+
+* Couchbase Server 8.0 or later to use the `USING AI` statement with Capella iQ.
+* Couchbase Server 8.5 or later to use either of the following:
+** Chat sessions.
+** Your own LLM provider, such as OpenAI, Amazon Bedrock, or a self-hosted model.
+** If using Capella iQ, requires your Couchbase Capella account credentials and organization ID.
+** If using your own LLM provider, requires your credentials for that provider.
+For more information, see <<choose-an-llm-provider>>.
+
+// TODO: Add the roles required to use and manage chat sessions (MB-71373).
+
+== Configure an LLM Provider
+
+You can either choose Capella iQ or an external LLM provider to translate your natural language prompts. 
+
+The Query Service determines which LLM to use based on the request-level parameters you set. 
+
+* If you set `natural_cred` or `natural_orgid`, the service uses Capella iQ.
+In this case, you must set both parameters.
++
+For example, the following cbq shell commands set up Capella iQ.
++
+[source,sqlpp]
+----
+\set -natural_cred <USER>:<PASSWORD>;
+\set -natural_orgid <ORGID>;
+----
+
+* If you omit `natural_cred` or `natural_orgid`, and set `natural_config` instead, the service uses the LLM provider specified in `natural_config`.
+For more information on how to configure `natural_config`, see <<configure-your-own-llm-provider>>.
+
+[[natural-config]]
+=== Configure Your Own LLM Provider
+
+The `natural_config` parameter is a JSON object that contains the following fields:
+
+[cols="1a,3a,1a"]
+|===
+| Name | Description | Schema
+
+| **provider** +
+__optional__
+| The LLM provider.
+
+Possible values are:
+
+* `openai` -- OpenAI, or any endpoint that's compatible with the OpenAI API.
+* `bedrock` -- Amazon Bedrock.
+* `slm` -- A self-hosted model.
+If you use this value, you must also specify `endpoint`.
+
+*Default:* `openai`
+
+// TODO(TW): Confirm that slm is a valid provider value, and confirm the full list of providers.
+| String
+
+| **model** +
+__optional__
+| The ID of the model to use, in the format that the provider expects.
+
+*Default:* The provider's default model.
+
+// TODO(TW): Confirm the default model for each provider.
+| String
+
+| **cred_id** +
+__optional__
+| The ID of a credential stored in the Couchbase credential store.
+The Query Service uses the stored credential to authenticate with the provider.
+
+The credential store is available in Couchbase Server Enterprise Edition only.
+
+Specify either `cred_id` or `api_key`, unless the provider doesn't need either.
+See <<llm-provider-authentication>>.
+
+// TODO(TW): Link to the credential store setup documentation.
+| String
+
+| **api_key** +
+__optional__
+| The API key to authenticate with the provider.
+
+Specify either `cred_id` or `api_key`, unless the provider doesn't need either.
+See <<llm-provider-authentication>>.
+| String
+
+| **endpoint** +
+__optional__
+| The URL of a custom endpoint, such as a self-hosted model or a proxy.
+
+The URL must be permitted by the cluster's URL allow list.
+
+If the endpoint uses the API format of a supported provider, set `provider` to match.
+For example, for an endpoint that's compatible with the OpenAI API, set `provider` to `openai`.
+
+// TODO(TW): Link to the documentation for the cluster's URL allow list.
+| String
+
+| **region** +
+__optional__
+| The provider region.
+For Amazon Bedrock, this is the AWS region.
+| String
+
+| **moderation** +
+__optional__
+| Whether to check the prompt with the provider's content moderation API before generating the statement.
+
+Set to `FALSE` if your endpoint doesn't support a moderation API.
+For example, the OpenAI-compatible API for Amazon Bedrock doesn't support moderation.
+
+*Default:* `TRUE`
+
+// TODO(TW): Confirm whether moderation checks the prompt, the generated statement, or both.
+| Boolean
+|===
+
+[[llm-provider-authentication]]
+=== Authenticate with Your LLM Provider
+
+To authenticate with your LLM provider, specify one of the following fields in `natural_config`:
+
+* `cred_id`, to use a credential from the Couchbase credential store.
+Use this option to keep your API key out of your requests and shell history.
+* `api_key`, to pass the API key directly.
+
+You don't need `cred_id` or `api_key` in the following cases:
+
+* The provider can authenticate from the query node's environment.
+For example, Amazon Bedrock can use the AWS default credential chain on the query node.
+* You specify a custom `endpoint`.
+
+For example, the following cbq shell command configures Amazon Bedrock with credentials from the query node's environment:
+
+[source,sqlpp]
+----
+\set -natural_config {"provider": "bedrock", "region": "us-east-1", "model": "<MODEL_ID>", "moderation": false};
+----
+
+// TODO(TW): Test this example, and confirm the cbq shell syntax for setting natural_config.
+
+[[ask-a-single-question]]
+== Generate a Single Query
+
+To generate a {sqlpp} query from one natural language prompt, use the xref:n1ql:n1ql-language-reference/using-ai.adoc[USING AI] statement.
+
+A standalone USING AI statement is stateless.
+Each request is independent, and the Query Service doesn't keep any context between requests.
+With each request, you specify the keyspaces that the generated query can use.
+
+For example:
+
+[source,sqlpp]
+----
+USING AI How many hotels provide free parking?;
+----
+
+[[have-a-conversation]]
+== Refine Queries in a Conversation
+
+To refine your queries with follow-up prompts that build on earlier ones, use a chat session.
+In a chat session, the Query Service keeps the conversation history, which includes your earlier prompts and the {sqlpp} statements that the LLM generated for them.
+The Query Service sends this history to the LLM with each new prompt, so the LLM can use it as context when it generates the next statement.
+
+The conversation history doesn't include the results of the generated queries.
+The LLM builds on your earlier prompts and statements, not on the data they returned.
+
+// TODO(TW): Confirm with engineering that query results aren't included in the conversation history.
+
+For example, you can submit `How many hotels are in London?`, and then follow up with `Tell me more`.
+The LLM uses the earlier statement as context, so it generates a query that returns details of the hotels in London, without you repeating that you're asking about London.
+
+To have a conversation, do the following:
+
+. Start a chat session with xref:n1ql:n1ql-language-reference/begin-chat.adoc[BEGIN CHAT].
+You specify the keyspaces for the whole conversation when you start the chat session.
+BEGIN CHAT returns a chat ID.
+. Submit prompts with xref:n1ql:n1ql-language-reference/using-ai.adoc[USING AI] statements that include the chat ID.
+Each USING AI statement still needs access to an LLM, through Capella iQ or your own LLM provider.
+. End the chat session with xref:n1ql:n1ql-language-reference/end-chat.adoc[END CHAT] when you're finished.
+END CHAT deletes the conversation and frees memory on the query node.
+
+A chat session belongs to the user who started it.
+Only that user can send prompts to the chat session, or pause, resume, or end it.
+
+[[chat-sessions-and-query-nodes]]
+=== Chat Sessions and Query Nodes
+
+The Query Service holds each active chat session in memory on the query node that started or resumed it.
+The chat session is available only on that query node, so you must send all requests for the chat session to the same node.
+
+If you use the cbq shell, the shell does this for you.
+After you start or resume a chat session, the shell sets the chat ID and sends all your requests to the query node that holds the chat session.
+After you pause or end the chat session, the shell goes back to its usual behavior.
+
+For more information, see xref:n1ql:n1ql-language-reference/begin-chat.adoc#query-node[Query Node Affinity].
+
+[[chat-session-lifetime]]
+=== Chat Session Lifetime
+
+Each active chat session has an inactivity timeout.
+If you don't send a prompt to the chat session within that period, the chat session expires and the Query Service deletes it.
+The default inactivity timeout is 60 minutes.
+You can set a longer timeout when you start the chat session, or change it later.
+
+For more information, see xref:n1ql:n1ql-language-reference/begin-chat.adoc#inactivity-timeout[Inactivity Timeout].
+
+[[chat-session-limits]]
+=== Chat Session Limits
+
+Chat sessions use memory on the query node, so the Query Service limits them as follows:
+
+* Each query node can hold a maximum of 2 times its number of CPUs in active chat sessions, across all users.
+When a query node reaches this limit, it rejects requests to start or resume a chat session.
+* The conversation history of each chat session is limited to 1{nbsp}MiB.
+When a chat session reaches this limit, the Query Service rejects new prompts for it.
+
+To free up space, end the chat sessions you no longer need, or pause the ones you want to continue later.
+
+For more information, see xref:n1ql:n1ql-language-reference/begin-chat.adoc#limits[Chat Session Limits].
+
+[[pause-and-resume-a-conversation]]
+== Pause and Resume a Conversation
+
+If you want to continue a conversation later, or free up space for other chat sessions, pause the chat session instead of ending it:
+
+* Use xref:n1ql:n1ql-language-reference/pause-chat.adoc[PAUSE CHAT] to save the chat session and remove it from memory.
+A paused chat session has no inactivity timeout, and doesn't count toward the query node's limit of active chat sessions.
+* Use xref:n1ql:n1ql-language-reference/resume-chat.adoc[RESUME CHAT] to load the chat session back into memory and continue the conversation.
+
+When you pause a chat session, the Query Service can summarize the conversation before saving it.
+A summary uses less storage and memory, and gives the LLM a shorter context, which can improve its responses.
+By default, the Query Service summarizes long conversations automatically.
+For more information, see xref:n1ql:n1ql-language-reference/pause-chat.adoc#summarization[Summarization].
+
+// TODO(TW): Confirm whether paused chat sessions expire. An earlier draft of this page said they're kept for 7 days, but the engineering notes don't mention a retention period.
+
+[[monitor-chat-sessions]]
+== Monitor Chat Sessions
+
+To see your active and paused chat sessions, query the `system:natural_chats` catalog:
+
+[source,sqlpp]
+----
+SELECT * FROM system:natural_chats;
+----
+
+Each entry shows the chat ID, the keyspaces, the inactivity timeout, the query node that holds the chat session, and the user who owns it.
+
+You can also use the catalog to manage chat sessions:
+
+* Use UPDATE to change the `inactivityTimeout` of a chat session.
+* Use DELETE to delete a chat session.
+
+// TODO(TW): Link to the system:natural_chats section on the System Catalogs page when it's available.
+
+== See Also
+
+* xref:n1ql:n1ql-language-reference/using-ai.adoc[USING AI]
+* xref:n1ql:n1ql-language-reference/begin-chat.adoc[BEGIN CHAT]
+* xref:n1ql:n1ql-language-reference/end-chat.adoc[END CHAT]
+* xref:n1ql:n1ql-language-reference/pause-chat.adoc[PAUSE CHAT]
+* xref:n1ql:n1ql-language-reference/resume-chat.adoc[RESUME CHAT]
+* xref:n1ql:n1ql-intro/cbq.adoc[cbq: The Command Line Shell for {sqlpp}]
+
+
+
+== Usage
 
 === Ask a Single Question
 
-Use the xref:n1ql:n1ql-language-reference/using-ai.adoc[USING AI] statement to convert one natural-language prompt into a {sqlpp} query.
+To generate a query from a natural language prompt, use the `USING AI` statement. 
 
-USING AI is stateless. 
-Each request is independent, and the Query Service does not retain any context between requests.
-
+`USING AI` is stateless. 
+Each request is independent, and the Query Service does not retain any context between requests. 
 For example:
 
 [source,sqlpp]
@@ -44,6 +341,7 @@ The Query Service uses the conversation so far as context for each new prompt.
 
 Each chat session is held in memory on the query node that created it, so only a limited number of chat sessions can be active at the same time.
 
+
 === Pause and Resume a Conversation
 
 If you want to free up space for other chat sessions, or continue a conversation later, pause it instead of ending it:
@@ -54,11 +352,18 @@ If you want to free up space for other chat sessions, or continue a conversation
 A paused chat session is retained for 7 days.
 If you do not resume it within that time, it expires and you cannot recover it.
 
-== See Also
 
-* xref:n1ql:n1ql-language-reference/using-ai.adoc[USING AI]
-* xref:n1ql:n1ql-language-reference/begin-chat.adoc[BEGIN CHAT]
-* xref:n1ql:n1ql-language-reference/end-chat.adoc[END CHAT]
-* xref:n1ql:n1ql-language-reference/pause-chat.adoc[PAUSE CHAT]
-* xref:n1ql:n1ql-language-reference/resume-chat.adoc[RESUME CHAT]
+The following cbq shell command sets up OpenAI instead, with an API key stored in the Couchbase credential store:
 
+[source,sqlpp]
+----
+\set -natural_config {"provider": "openai", "model": "<MODEL_ID>", "cred_id": "<CREDENTIAL_ID>"};
+----
+
+// TODO(TW): Test this example, and confirm the cbq shell syntax for setting natural_config.
+
+For more information about the fields in `natural_config`, see <<natural-config>>.
+
+When you use your own LLM provider, the query response includes a `generatedTokens` field that reports the number of LLM tokens the request used.
+
+// TODO(TW): Confirm the name and structure of the generatedTokens field with a real response.

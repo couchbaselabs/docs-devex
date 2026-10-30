@@ -1,40 +1,48 @@
 = BEGIN CHAT
 :page-topic-type: reference
-:description: Use the BEGIN CHAT statement to start a stateful AI chat session, so you can ask follow-up questions that build on earlier ones.
+:description: The BEGIN CHAT statement starts an AI chat session, so you can ask natural language follow-up questions that build on earlier ones.
 :example-note: To try this example, use xref:n1ql:n1ql-intro/cbq.adoc[cbq shell] with Couchbase Server version 8.5 or later.
 :query-settings: xref:n1ql:n1ql-manage/query-settings.adoc
 :natural_orgid: {query-settings}#natural_orgid
 :natural_cred: {query-settings}#natural_cred
 :natural_context: {query-settings}#natural_context
+:natural_chatid: {query-settings}#natural_chatid
+
+// TODO(TW): Add natural_chatid to the request-level parameters on the Query Settings page.
 
 [abstract]
 {description}
 
 == Purpose
 
-Use the `BEGIN CHAT` statement to start an AI chat session with the Query Service.
+Use the BEGIN CHAT statement to start an AI chat session with the Query Service.
 
-A chat session lets you ask a series of related questions using xref:n1ql:n1ql-language-reference/using-ai.adoc[USING AI] statements.
-A standalone USING AI statement is stateless: each request is independent.
-Inside a chat session, the Query Service keeps track of the conversation so far and uses it as context when it generates a {sqlpp} query for each new prompt.
+A standalone xref:n1ql:n1ql-language-reference/using-ai.adoc[USING AI] statement is stateless: each request is independent.
+In a chat session, the Query Service keeps the conversation history, which includes your earlier prompts and the {sqlpp} statements that the large language model (LLM) generated for them.
+The history doesn't include the results of the generated queries.
+The Query Service sends this history to the LLM with each new prompt, so the LLM can use it as context when it generates the {sqlpp} query.
 
-For example, you could ask `How many hotels are in London?`, and then follow up with `Which of those offer free parking?` without repeating the context from your first question.
+For example, you can submit `How many hotels are in London?`, and then follow up with `Tell me more` without repeating that you're asking about hotels in London.
 
-BEGIN CHAT returns a chat ID.
-Use this ID to:
+When BEGIN CHAT runs successfully, it returns a chat ID.
+Use the chat ID to do the following:
 
-* Send xref:n1ql:n1ql-language-reference/using-ai.adoc[USING AI] statements to the same session.
-* Close the session with xref:n1ql:n1ql-language-reference/end-chat.adoc[END CHAT].
-* Free the session's memory without losing it, using xref:n1ql:n1ql-language-reference/pause-chat.adoc[PAUSE CHAT].
+* Send USING AI statements to the chat session.
+* Save the chat session for later with xref:n1ql:n1ql-language-reference/pause-chat.adoc[PAUSE CHAT].
+* Close the chat session with xref:n1ql:n1ql-language-reference/end-chat.adoc[END CHAT].
 
 == Prerequisites
 
-Before you use the `BEGIN CHAT` statement, make sure you have:
+Before you use the BEGIN CHAT statement, make sure you have the following:
 
-* A Couchbase Capella account.
-* Your Capella account credentials and organization ID.
+* One or more keyspaces that you want to ask questions about.
+* Access to an LLM, through Capella iQ or your own LLM provider.
+You don't need this to start a chat session, but you need it to send USING AI statements to the session.
+For more information, see xref:guides:query-using-natural-language.adoc#choose-an-llm-provider[Choose an LLM Provider].
 
-NOTE: Although `BEGIN CHAT` requires a Capella account, you can use it with any instance of Couchbase Server 8.5 or later.
+// TODO(TW): Confirm that chat sessions support your own LLM provider (natural_config), as well as Capella iQ.
+
+// TODO(TW): Confirm the roles required to start a chat session (MB-71373).
 
 [[syntax]]
 == Syntax
@@ -44,13 +52,14 @@ NOTE: Although `BEGIN CHAT` requires a Capella account, you can use it with any 
 include::partial$grammar/utility.ebnf[tag=begin-chat]
 ----
 
-image::n1ql-language-reference/begin-chat.png["Syntax diagram: see source code listing", align=left]
+// TODO(TW): Generate the syntax diagram and uncomment the following line.
+// image::n1ql-language-reference/begin-chat.png["Syntax diagram: see source code listing", align=left]
 
 options::
-[Optional] A JSON object that sets default <<optional-parameters,options>> for every USING AI statement you send within this chat session.
+[Optional] A JSON object that specifies <<optional-parameters,options>> for the chat session.
 +
-By default, the statement uses the {natural_orgid}[natural_orgid], {natural_cred}[natural_cred], and {natural_context}[natural_context] request-level parameters to determine the organization ID, credentials, and keyspaces for the session.
-You can override them by specifying the relevant parameters in the <<optional-parameters,options>> object.
+By default, the statement uses the {natural_context}[natural_context] request-level parameter to determine the keyspaces for the chat session.
+To override it, specify the `keyspaces` option.
 
 [[optional-parameters]]
 === Options
@@ -59,79 +68,147 @@ You can override them by specifying the relevant parameters in the <<optional-pa
 |===
 | Name | Description | Schema
 
-| **creds** +
-__optional__
-| Couchbase Capella account credentials to authenticate the session.
-
-Can be one of the following:
-
-* A string in the username:password format.
-* An object with the fields `user` and `pass`, similar to the xref:n1ql:n1ql-manage/query-settings.adoc#Credentials[creds] request-level parameter.
-
-If specified, this value overrides the {natural_cred}[natural_cred] request-level parameter for every USING AI statement sent within this session.
-
-This parameter does not support Single Sign-On (SSO), Multi-Factor Authentication (MFA), or social login credentials (such as Google or GitHub).
-
-To ensure your credentials are passed securely, see xref:n1ql:n1ql-language-reference/using-ai.adoc#handling-passwords[Handling Passwords Securely].
-
-| String or object
-
 | **keyspaces** +
 __optional__
-| One or more keyspaces for the session.
+| One or more keyspaces that you want to ask questions about in this chat session.
 
 Can be one of the following:
 
-* A string matching the {natural_context}[natural_context] specification.
-* An array of comma-separated strings.
+* A string that contains a comma-separated list of full keyspace paths.
+For example, `"travel-sample.inventory.route, travel-sample.inventory.airline"`.
+* An array of strings, where each string is a full keyspace path.
+For example, `["travel-sample.inventory.route", "travel-sample.inventory.airline"]`.
 
-If specified, this value overrides the {natural_context}[natural_context] request-level parameter for every USING AI statement sent within this session.
+If specified, this value overrides the {natural_context}[natural_context] request-level parameter.
 
-| String or an array of strings
+You must specify the keyspaces either with this option or with the `natural_context` request-level parameter.
 
-| **orgId** +
+| String or array of strings
+
+| **timeout** +
 __optional__
-| Couchbase Capella organization ID for the session.
+| The inactivity timeout for the chat session.
+If you don't send a USING AI statement to the chat session within this period, the chat session expires and the Query Service deletes it.
+For more information, see <<inactivity-timeout>>.
 
-If specified, this value overrides the {natural_orgid}[natural_orgid] request-level parameter for every USING AI statement sent within this session.
+Can be one of the following:
 
-To find your organization ID, log in to your Couchbase Capella account and check the URL in your web browser.
-The organization ID is the `oid` parameter in the URL.
+* A number that represents the timeout in seconds.
+For example, `7200` represents 2 hours.
+* A string that represents a duration, made up of numbers followed by time units.
+For example, `"1h30m"`.
+Valid time units are `ns`, `us` (or `µs`), `ms`, `s`, `m`, and `h`.
 
-For example, in the URL `+++https://cloud.couchbase.com/databases?oid=5c670d3e-12a3-456b-7c89-123456789ab+++`, the organization ID is `5c670d3e-12a3-456b-7c89-123456789ab`.
+The value must be 60 minutes or longer.
 
-| String
+*Default:* 60 minutes
+
+// TODO(TW): Confirm the minimum value and the behavior when the value is lower than the minimum.
+| Number or string
 
 |===
 
 [[usage]]
 == Usage
 
-To start a chat session, run a BEGIN CHAT statement.
-The Query Service creates the session, holds it in memory on the query node that processed the request, and returns a chat ID.
+When BEGIN CHAT runs successfully, the Query Service creates a chat session and returns its chat ID.
+The chat session belongs to the user who ran the statement.
+Only that user can send requests to the chat session, or pause, resume, or end it.
 
-Each chat session consumes memory on that query node, so only a limited number of sessions can be active at the same time.
-// TODO(TW): confirm the concurrency limit, and whether it's per node, per organization, or per user.
+// TODO(TW): Update the ownership rules after the chat roles from MB-71373 are available.
 
-Pass the chat ID to any USING AI statement you want to run within the session.
-See <<example-1>>.
+=== Use the Chat Session
 
-When you're done with a session, close it with xref:n1ql:n1ql-language-reference/end-chat.adoc[END CHAT] to free its resources.
-If you want to keep the conversation but don't need it right now, use xref:n1ql:n1ql-language-reference/pause-chat.adoc[PAUSE CHAT] instead.
-A paused session is retained for 7 days; if you don't resume it within that time, it expires and can't be recovered.
+To ask a question in the chat session, send a xref:n1ql:n1ql-language-reference/using-ai.adoc[USING AI] statement with the chat ID.
+You can specify the chat ID in one of the following ways:
 
-For more information about the overall workflow, see xref:guides:query-using-natural-language.adoc[Query Using Natural Language].
+* Set the {natural_chatid}[natural_chatid] request-level parameter.
+* Specify the `chatId` option in the WITH clause of the USING AI statement.
+
+Within a chat session, the USING AI statement gets the keyspaces from the chat session and ignores the `natural_context` parameter.
+You still need to provide access to an LLM for each USING AI statement, through Capella iQ or your own LLM provider.
+For more information, see xref:guides:query-using-natural-language.adoc#choose-an-llm-provider[Choose an LLM Provider].
+
+[[query-node]]
+=== Query Node Affinity
+
+The Query Service holds the chat session in memory on the query node that ran the BEGIN CHAT statement.
+The chat session is available on that query node only.
+Send all requests for the chat session to the same query node.
+
+If you use the cbq shell, the shell handles this for you.
+See <<cbq-shell>>.
+
+// TODO(TW): Confirm how SDK and REST API users target the same query node, and the error returned when a request reaches a different node.
+
+[[cbq-shell]]
+=== Use Chat Sessions in the cbq Shell
+
+When BEGIN CHAT runs successfully in the cbq shell, the shell does the following:
+
+* Sets the `natural_chatid` parameter to the new chat ID, so you don't need to set it yourself.
+* Sends all subsequent requests, including other {sqlpp} statements, to the query node that holds the chat session.
+
+When you end or pause the chat session in the same shell session, the shell unsets the chat ID and stops routing requests to that query node.
+
+To switch to a different chat session, set the `natural_chatid` parameter explicitly with the `\set` command.
+
+[[inactivity-timeout]]
+=== Inactivity Timeout
+
+Each active chat session has an inactivity timeout.
+The timer restarts each time you send a USING AI statement to the chat session.
+If the timer runs out, the chat session expires and the Query Service deletes it.
+
+The inactivity timeout doesn't apply to paused chat sessions.
+
+To change the inactivity timeout of an existing chat session, update the `inactivityTimeout` field in the `system:natural_chats` catalog.
+See <<monitor-chats>>.
+
+[[limits]]
+=== Chat Session Limits
+
+Each query node can hold a limited number of active chat sessions in memory, across all users.
+The limit is 2 times the number of CPUs on the query node.
+When a query node reaches this limit, it rejects requests to start or resume a chat session.
+
+To free up space, do one of the following:
+
+* End chat sessions that you no longer need with xref:n1ql:n1ql-language-reference/end-chat.adoc[END CHAT].
+* Save chat sessions that you want to continue later with xref:n1ql:n1ql-language-reference/pause-chat.adoc[PAUSE CHAT].
+
+The conversation history of each chat session is limited to 1{nbsp}MiB.
+When the conversation history exceeds this limit, the Query Service rejects all new USING AI statements for the chat session with an error.
+The Query Service doesn't delete the chat session.
+To free its memory, end the chat session.
+
+// TODO(TW): Confirm whether PAUSE CHAT with summarization can be used to recover a chat session that has reached the 1 MiB limit.
+
+[[monitor-chats]]
+=== Monitor Chat Sessions
+
+To see your chat sessions, both active and paused, query the `system:natural_chats` catalog:
+
+[source,sqlpp]
+----
+SELECT * FROM system:natural_chats;
+----
+
+The catalog supports SELECT, UPDATE, and DELETE statements.
+With UPDATE, you can change only the `inactivityTimeout` field.
+
+// TODO(TW): Document system:natural_chats on the System Catalogs page and link to it from here.
 
 == Result
 
-A JSON object containing the new chat ID, status, and metrics.
+A JSON object that contains the request ID, the status, the new chat ID, and metrics.
 
 [source,json]
 ----
 {
     "requestID": "...",
-    "chatId": "...",
     "status": "success",
+    "chatId": "...",
     "metrics": { ... }
 }
 ----
@@ -141,20 +218,20 @@ A JSON object containing the new chat ID, status, and metrics.
 In the following examples:
 
 * Replace `<USER>` with your Couchbase Capella username.
-* Replace `<PASSWORD>` with your Couchbase Capella password.
 * Replace `<ORGID>` with your Couchbase Capella organization ID.
 
+These examples use Capella iQ.
+To use your own LLM provider instead, set the `natural_config` parameter in place of `natural_cred` and `natural_orgid`.
+
 [[example-1]]
-.Starting a chat session and asking a follow-up question
+.Start a chat session with request-level parameters
 ====
 {example-note}
 
 .Request
 [source,sqlpp]
 ----
-\set -natural_context travel-sample.inventory.hotel;
-\set -natural_cred <USER>:<PASSWORD>;
-\set -natural_orgid <ORGID>;
+\set -natural_context "travel-sample.inventory.hotel, travel-sample.inventory.airline, travel-sample.inventory.airport, travel-sample.inventory.route, travel-sample.inventory.landmark";
 BEGIN CHAT;
 ----
 
@@ -162,38 +239,119 @@ BEGIN CHAT;
 [source,json]
 ----
 {
-    "requestID": "3f1e2b8a-1234-4a5b-9c6d-abcdef123456",
-    "chatId": "chat-8f3a9c21",
+    "requestID": "3bcd7057-6ae0-4b88-bb1c-c4a772dc899e",
+    "status": "success",
+    "chatId": "ad69cfe4-f0c6-4c4d-b805-55d5cd6f33a4",
+    "metrics": {
+        "elapsedTime": "534.75µs",
+        "executionTime": "0s",
+        "resultCount": 0,
+        "resultSize": 0,
+        "serviceLoad": 0
+    }
+}
+----
+====
+
+[[example-2]]
+.Start a chat session with inline options
+====
+{example-note}
+
+This example specifies the keyspaces as an array and sets the inactivity timeout to 2 hours.
+
+.Request
+[source,sqlpp]
+----
+BEGIN CHAT WITH {
+  "keyspaces": ["travel-sample.inventory.hotel", "travel-sample.inventory.landmark"],
+  "timeout": "2h"
+};
+----
+====
+
+[[example-3]]
+.Ask follow-up questions in a chat session
+====
+{example-note}
+
+This example continues from <<example-1>>.
+Because the cbq shell sets the `natural_chatid` parameter after BEGIN CHAT, you only need to set your Capella credentials and organization ID.
+
+.Request
+[source,sqlpp]
+----
+\set -natural_cred <USER>;
+\set -natural_orgid <ORGID>;
+USING AI How many hotels are present in London?;
+----
+
+When prompted, enter your Capella password.
+For more information, see xref:n1ql:n1ql-language-reference/using-ai.adoc#handling-passwords[Handling Passwords Securely].
+
+.Response
+[source,json]
+----
+{
+    "requestID": "b1e91c1c-42c8-470b-a4d4-38792fb602c0",
+    "generated_statement": "SELECT COUNT(*) AS `hotel_count` FROM `travel-sample`.`inventory`.`hotel` AS `h` WHERE `h`.`city` = \"London\"",
+    "signature": {
+        "hotel_count": "number"
+    },
+    "results": [
+        {
+            "hotel_count": 67
+        }
+    ],
     "status": "success",
     "metrics": {
-        "elapsedTime": "0.312s",
-        "executionTime": "0.010s",
-        "resultCount": 0,
-        "resultSize": 0
+        "elapsedTime": "3.587675042s",
+        "executionTime": "111.771917ms",
+        "resultCount": 1,
+        "resultSize": 33,
+        "serviceLoad": 2,
+        "naturalLanguageProcessingTime": "3.475142584s"
     }
 }
 ----
 
-Use the returned `chatId` in a subsequent USING AI statement to continue the conversation:
+Ask a follow-up question.
+The LLM uses the previous question and response as context, so it generates a query for hotels in London.
 
+.Request
 [source,sqlpp]
 ----
-USING AI WITH {"chatId": "chat-8f3a9c21"} How many hotels provide free parking?;
+USING AI tell me more?;
+----
+
+.Response
+[source,json]
+----
+{
+    "requestID": "954a8c97-bddc-4219-ad33-ff1520e1ede1",
+    "generated_statement": "SELECT `h`.* FROM `travel-sample`.`inventory`.`hotel` AS `h` WHERE `h`.`city` = \"London\"",
+    "signature": {
+        "*": "*"
+    },
+    "results": [
+        // ...
+    ]
+}
 ----
 ====
 
 [[begin-chat-limitations]]
 == Limitations
 
-When using the statement, consider the following:
+When you use the statement, consider the following:
 
 * To run the statement on Couchbase Server, use the cbq shell, an SDK, or the Query REST API.
-The statement does not function when run directly through the Query Workbench or Couchbase Shell (cbsh).
-* You cannot use the `creds` and `natural_cred` parameters with the following types of credentials:
-** Single Sign-On (SSO)
-** Multi-Factor Authentication (MFA)
-** Social logins (such as Google or GitHub)
-* A chat session is held in memory on the query node that created it. Only a limited number of sessions can be active at the same time.
+The statement doesn't work when you run it directly in the Query Workbench or Couchbase Shell (cbsh).
+// TODO(TW): Confirm that the Query Workbench and cbsh limitation also applies to chat statements.
+* A chat session is available only on the query node that created it.
+* Each query node can hold a maximum of 2 times its number of CPUs in active chat sessions.
+* The conversation history of a chat session is limited to 1{nbsp}MiB.
+// TODO(TW): Confirm whether paused chat sessions are included in backups. The design doc defers backup and restore to MB-70710.
 
 == See Also
 
@@ -201,4 +359,4 @@ The statement does not function when run directly through the Query Workbench or
 * xref:n1ql:n1ql-language-reference/end-chat.adoc[END CHAT]
 * xref:n1ql:n1ql-language-reference/pause-chat.adoc[PAUSE CHAT]
 * xref:n1ql:n1ql-language-reference/resume-chat.adoc[RESUME CHAT]
-* xref:guides:query-using-natural-language.adoc[Query Using Natural Language]
+* xref:guides:query-using-natural-language.adoc[Generate {sqlpp} Queries from Natural Language]
