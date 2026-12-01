@@ -1,9 +1,12 @@
 = END CHAT
 :page-topic-type: reference
-:description: The END CHAT statement closes an AI chat session and deletes it from memory.
+:page-status: Couchbase Server 8.5
+:imagesdir: ../../assets/images
+:description: The END CHAT statement closes an active AI chat session and deletes it from memory.
 :example-note: To try this example, use xref:n1ql:n1ql-intro/cbq.adoc[cbq shell] with Couchbase Server version 8.5 or later.
 :query-settings: xref:n1ql:n1ql-manage/query-settings.adoc
 :natural_chatid: {query-settings}#natural_chatid
+:sys-chats: xref:n1ql:n1ql-intro/sysinfo.adoc#sys-natural-chats
 
 [abstract]
 {description}
@@ -13,21 +16,20 @@
 Use the END CHAT statement to close a chat session that you started with xref:n1ql:n1ql-language-reference/begin-chat.adoc[BEGIN CHAT].
 
 END CHAT deletes the chat session and its conversation history.
-This frees memory on the query node, so other users can start new chat sessions.
+This frees memory on the query node, so you and other users can start new chat sessions.
 
-You can't recover a chat session after you end it.
-If you want to continue the conversation later, use xref:n1ql:n1ql-language-reference/pause-chat.adoc[PAUSE CHAT] instead.
+You cannot recover a chat session after you end it.
+To continue the conversation later, use xref:n1ql:n1ql-language-reference/pause-chat.adoc[PAUSE CHAT] instead.
 
 == Prerequisites
 
 Before you use the END CHAT statement, make sure you have the following:
 
-* The chat ID of the chat session that you want to end.
-* An active chat session that you created.
-Only the user who created a chat session can end it.
+* The chat ID of an active chat session.
+* Access to the chat session.
+Only the user who started the chat session, or a user with administrator privileges, can end it.
 
-// TODO(TW): Confirm whether END CHAT can delete a paused chat session, or whether you must resume it first.
-// TODO(TW): Update the ownership rules after the chat roles from MB-71373 are available.
+// TODO(TW): Confirm which roles grant the administrator privilege that bypasses the chat ownership check. Keep this in sync with BEGIN CHAT.
 
 [[syntax]]
 == Syntax
@@ -40,6 +42,7 @@ include::partial$grammar/utility.ebnf[tag=end-chat]
 // TODO(TW): Generate the syntax diagram and uncomment the following line.
 // image::n1ql-language-reference/end-chat.png["Syntax diagram: see source code listing", align=left]
 
+[horizontal]
 options::
 [Optional] A JSON object that specifies <<optional-parameters,options>> for the statement.
 +
@@ -54,42 +57,70 @@ To override it, specify the `chatId` option.
 | Name | Description | Schema
 
 | **chatId** +
-__optional__
+optional
 | The chat ID of the chat session to end.
 
 If specified, this value overrides the {natural_chatid}[natural_chatid] request-level parameter.
 
 You must specify the chat ID either with this option or with the `natural_chatid` request-level parameter.
+If you do not specify a chat ID, the statement returns an error.
 
 | String
-
 |===
+
+If you specify any other option, the statement returns an error.
 
 [[usage]]
 == Usage
 
-Run END CHAT on the query node that holds the chat session.
+END CHAT works only on an active chat session, and only on the query node that holds the chat session in memory.
+On any other query node, the statement returns an error.
 For more information, see xref:n1ql:n1ql-language-reference/begin-chat.adoc#query-node[Query Node Affinity].
 
-When END CHAT runs successfully, the Query Service removes the chat session from memory.
-Any further requests that use the chat ID return an error.
+When END CHAT runs successfully, the Query Service does the following:
 
-If you use the cbq shell, and you started the chat session in the same shell session, the shell does the following:
+. Stops the inactivity timer for the chat session.
+. Removes the chat session and its conversation history from memory.
+
+Any later request that uses the chat ID returns an error.
+
+If you use the cbq shell, and you started the chat session in the same shell session, the shell also does the following:
 
 * Unsets the `natural_chatid` parameter.
-* Stops sending requests only to the query node that held the chat session.
+* Stops routing requests to the query node that held the chat session.
 
-You don't need to end a chat session that has expired.
+You do not need to end a chat session that has expired.
 The Query Service deletes an active chat session automatically when its inactivity timeout runs out.
 For more information, see xref:n1ql:n1ql-language-reference/begin-chat.adoc#inactivity-timeout[Inactivity Timeout].
 
-TIP: You can also delete chat sessions by running a DELETE statement on the `system:natural_chats` catalog.
+[[delete-chats]]
+=== Delete Paused Chat Sessions or Sessions on Other Nodes
 
-// TODO(TW): Confirm the difference, if any, between END CHAT and DELETE FROM system:natural_chats.
+You cannot use END CHAT to delete a paused chat session.
+You also cannot use it to end a chat session that a different query node holds.
+
+To delete these chat sessions, run a DELETE statement on the `system:natural_chats` catalog instead.
+A DELETE statement works from any query node, and it deletes both active and paused chat sessions.
+For more information, see {sys-chats}[Monitor Chat Sessions].
 
 == Result
 
-A JSON object that contains the request ID, the status, the chat ID of the chat session that ended, and metrics.
+A JSON object that contains the following:
+
+* The request ID.
+* The status.
+* The chat ID of the chat session that ended.
+* Metrics for the request.
+
+If the chat session used your own LLM provider, the result also contains a `chatTokens` object.
+This object shows the total number of LLM tokens that the chat session used with your own LLM provider:
+
+* `promptTokens` -- The number of tokens in the prompts sent to the LLM.
+* `completionTokens` -- The number of tokens that the LLM generated.
+* `totalTokens` -- The sum of the prompt and completion tokens.
+
+The Query Service does not count tokens for requests that use Capella iQ.
+If the chat session used Capella iQ only, the result does not contain the `chatTokens` object.
 
 [source,json]
 ----
@@ -97,9 +128,16 @@ A JSON object that contains the request ID, the status, the chat ID of the chat 
     "requestID": "...",
     "status": "success",
     "chatId": "...",
-    "metrics": { ... }
+    "metrics": { ... },
+    "chatTokens": {
+        "promptTokens": ...,
+        "completionTokens": ...,
+        "totalTokens": ...
+    }
 }
 ----
+
+// TODO(TW): Confirm the field order and the position of chatTokens with a real response from an 8.5 build.
 
 == Examples
 
@@ -113,9 +151,14 @@ A JSON object that contains the request ID, the status, the chat ID of the chat 
 ----
 \set -natural_chatid "ad69cfe4-f0c6-4c4d-b805-55d5cd6f33a4";
 END CHAT;
+\unset -natural_chatid;
 ----
 
-If you started the chat session in the same cbq shell session, the shell has already set `natural_chatid`, so you can run `END CHAT;` by itself.
+If you set `natural_chatid` with the `\set` command, the shell does not unset it after END CHAT.
+Unset it yourself, or the next BEGIN CHAT statement returns an error.
+
+If you started the chat session in the same cbq shell session, the shell has already set `natural_chatid`.
+In that case, you can run `END CHAT;` by itself.
 
 .Response
 [source,json]
