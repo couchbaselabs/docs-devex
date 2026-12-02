@@ -556,13 +556,25 @@ optional
 
 |**sparse_max_terms** +
 optional
-| Caps how many terms are stored for each document vector in this index.
-The indexer keeps the specified number of terms with the largest absolute weight.
+| The maximum number of terms that the index stores for each document vector.
+The indexer keeps the terms with the largest absolute weight and discards the rest.
+If a document vector has fewer terms than this value, the index stores all of its terms.
 
-A larger cap raises memory, disk, build time and rebalance transfer size roughly in proportion to the stored term count; a smaller cap lowers recall against the full vectors.
+For Composite Vector indexes, the indexer also discards terms with an absolute weight below `0.07` before it applies this limit.
+As a result, the index may store fewer terms than this value.
+
+A larger value uses more memory and disk space.
+It also increases the index build time and the amount of data that rebalance transfers.
+A smaller value reduces recall accuracy.
 
 Must be a positive integer.
-When omitted, the index uses the indexer setting.
+If you omit this option, the index uses the indexer default.
+The indexer default is `70` for Composite Vector indexes and `100` for Hyperscale Vector indexes.
+
+You cannot change this option after you create the index.
+Later changes to the indexer default do not affect an index that sets this option.
+The value persists through backup and restore, rebalance, and replica creation.
+It appears in the index definition in {querying-indexes}[system:indexes].
 
 This option only applies to sparse vector indexes.
 
