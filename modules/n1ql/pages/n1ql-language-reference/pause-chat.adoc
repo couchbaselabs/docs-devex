@@ -40,7 +40,7 @@ Before you use the `PAUSE CHAT` statement, make sure you have the following:
 
 * The chat ID of an active chat session.
 * Access to the chat session.
-Only the user who started the chat session, or a user with administrator privileges, can pause it.
+Only the user who started the chat session, or a user with the xref:learn:security/roles.adoc#full-admin[Full Admin] role, can pause it.
 * To summarize the conversation, access to an LLM, through Capella iQ or your own LLM provider.
 For more information, see <<summarization>>.
 
@@ -58,7 +58,7 @@ image::n1ql-language-reference/pause-chat.png["Syntax diagram: see source code l
 options::
 [Optional] A JSON object that specifies <<optional-parameters,options>> for the statement.
 +
-By default, the statement uses the `natural_chatid` request-level parameter to determine which chat session to pause.
+By default, the statement uses the {natural_chatid}[natural_chatid] request-level parameter to determine which chat session to pause.
 To override it, specify the `chatId` option.
 
 [[optional-parameters]]
@@ -112,11 +112,13 @@ If specified, this value overrides the `natural_orgid` request-level parameter.
 optional
 | The LLM vendor to use for summarization through Capella iQ, such as `openai`.
 
+If specified, this value overrides the `natural_vendor` request-level parameter.
+
 If you do not specify a vendor or a model, the Query Service reuses them from the chat session.
-It uses the vendor and model from the most recent Capella iQ request in the chat session.
+It reuses them only if the previous request in the chat session used Capella iQ.
 
 You cannot use this option with your own LLM provider.
-If you do, the statement returns an error.
+If you also specify a provider configuration, the statement returns an error.
 
 | String
 
@@ -124,10 +126,12 @@ If you do, the statement returns an error.
 optional
 | The LLM model to use for summarization through Capella iQ.
 
+If specified, this value overrides the `natural_model` request-level parameter.
+
 If you specify a model, you must also specify a vendor.
 
 You cannot use this option with your own LLM provider.
-If you do, the statement returns an error.
+If you also specify a provider configuration, the statement returns an error.
 
 | String
 
@@ -149,7 +153,7 @@ If you specify any other option, the statement returns an error.
 
 `PAUSE CHAT` works only on an active chat session, and only on the query node that holds the chat session in memory.
 On any other query node, the statement returns an error.
-For more information, see xref:n1ql:n1ql-language-reference/begin-chat.adoc#query-node[Query Node Affinity].
+For more information, see xref:guides:query-using-natural-language.adoc#chat-sessions-and-query-nodes[Chat Sessions and Query Nodes].
 
 When `PAUSE CHAT` runs successfully, the Query Service does the following:
 
@@ -228,13 +232,6 @@ For more information, see xref:guides:query-using-natural-language.adoc#token-us
 
 == Examples
 
-In the following examples:
-
-* Replace `<USER>` with your Couchbase Capella username.
-* Replace `<ORGID>` with your Couchbase Capella organization ID.
-* Replace `<MODEL>` with the ID of a model from your LLM provider.
-* Replace `<CRED_ID>` with the ID of a credential in the xref:learn:security/credential-store.adoc[Couchbase credential store].
-
 [[example-1]]
 .Pause a chat session with a request-level parameter
 ====
@@ -256,10 +253,15 @@ In that case, you can run `PAUSE CHAT;` by itself.
 ====
 {example-note}
 
+In this example:
+
+* Replace `<USERNAME>` with your Capella username.
+* Replace `<ORGID>` with your Capella organization ID.
+
 .Request
 [source,sqlpp]
 ----
-\set -natural_cred <USER>;
+\set -natural_cred <USERNAME>;
 \set -natural_orgid <ORGID>;
 PAUSE CHAT WITH {
   "chatId": "ad69cfe4-f0c6-4c4d-b805-55d5cd6f33a4",
@@ -275,6 +277,11 @@ For more information, see xref:n1ql:n1ql-language-reference/using-ai.adoc#handli
 .Summarize and pause a chat session with your own LLM provider
 ====
 {example-note}
+
+In this example:
+
+* Replace `<MODEL>` with the ID of a model from your LLM provider.
+* Replace `<CRED_ID>` with the ID of a credential in the xref:learn:security/credential-store.adoc[Couchbase credential store].
 
 .Request
 [source,sqlpp]

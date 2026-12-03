@@ -12,8 +12,7 @@
 :curl-access-list: xref:n1ql:n1ql-language-reference/curl.adoc#curl-access-list
 :sys-chats: xref:n1ql:n1ql-intro/sysinfo.adoc#sys-natural-chats
 
-// TODO(TW): The natural_config reference in cb-swagger (and the query repo's docs/spec/service/service.yaml) still says provider defaults to openai and model defaults to the provider's default. Since MB-75056, both are required. Raise a fix with engineering.
-
+// TODO(TW): Flag to the Query team in the PR description: the natural_config reference in cb-swagger (generated from the query repo spec, docs/spec/service/service.yaml) still says provider defaults to openai and model defaults to the provider default. Since MB-75056, both are required.
 [abstract]
 {description}
 
@@ -104,8 +103,9 @@ Do not set `natural_cred` or `natural_orgid`.
 You can also specify the same object with the `config` option of the `USING AI` and `PAUSE CHAT` statements.
 For the fields of the `natural_config` object, see xref:n1ql:n1ql-manage/query-settings.adoc#RequestNaturalConfig[Natural Language Request Configuration].
 
-The Query Service checks every request to the provider against the cluster's access list.
-A user with the xref:learn:security/roles.adoc#full-admin[Full Admin] role must add the provider's URL to the access list, or the request returns an error.
+The Query Service checks every request to the provider against the cluster's access list for `CURL()`.
+Unless the access list allows all URLs, a user with the xref:learn:security/roles.adoc#full-admin[Full Admin] role must add the provider's URL to it.
+Otherwise, the request returns an error.
 This applies to the built-in URL of each provider, and to any custom endpoint.
 For more information, see {curl-access-list}[Creating an Access List for CURL()].
 
@@ -114,10 +114,13 @@ Add the following URLs to the access list, depending on your provider:
 * OpenAI: `+https://api.openai.com+`
 * Google Gemini: `+https://generativelanguage.googleapis.com+`
 * Amazon Bedrock: `+https://bedrock-runtime.<REGION>.amazonaws.com+`, where `<REGION>` is your AWS region.
+If your Bedrock credential specifies an endpoint, add that endpoint instead.
 * Custom endpoint: The URL of your endpoint.
 
-NOTE: Each entry must match the scheme and host of the URL exactly, and covers all paths under it.
-For Amazon Bedrock, add the full regional host; a wildcard such as `+https://*.amazonaws.com+` does not match it.
+NOTE: Each entry must match the scheme and host of the URL, and covers all paths under it.
+If the entry specifies a port, the port must also match.
+A wildcard such as `+https://*.example.com+` matches 1 level of subdomain only.
+For Amazon Bedrock, add the full regional host, because `+https://*.amazonaws.com+` does not match it.
 
 [[llm-provider-authentication]]
 === Authenticate with Your LLM Provider
@@ -203,28 +206,31 @@ USING AI How many of them offer free parking?;
 END CHAT;
 ----
 
-Only the user who started a chat session, or a user with administrator privileges, can use or manage it.
+Only the user who started a chat session, or a user with the xref:learn:security/roles.adoc#full-admin[Full Admin] role, can use or manage it.
 
-// TODO(TW): Confirm which roles grant the administrator privilege that bypasses the chat ownership check. Keep this in sync with BEGIN CHAT.
 
 [[chat-sessions-and-query-nodes]]
 === Chat Sessions and Query Nodes
 
 The Query Service holds each active chat session in memory on 1 query node.
 That is the node that started or resumed the chat session.
-Send all requests for the chat session to the same query node.
+The chat session is available on that query node only, so send all requests for the chat session to the same query node.
 
-If you use the cbq shell, the shell does this for you.
-After you start or resume a chat session, the shell sets the chat ID and sends all your requests to the right query node.
+If a request for the chat session reaches a different query node, the request returns an error.
+The error says that no chat session exists with that chat ID.
+To find the query node that holds a chat session, check the `node` field in the {sys-chats}[system:natural_chats] catalog.
+
+If you use the cbq shell, the shell sends the requests to the right query node for you.
+After you start or resume a chat session, the shell sets the chat ID and sends all your requests to that query node.
 After you pause or end the chat session, the shell returns to its usual behavior.
 
-For more information, see xref:n1ql:n1ql-language-reference/begin-chat.adoc#query-node[Query Node Affinity].
+If you use an SDK or the Query REST API, send the requests to the Query Service endpoint of that query node.
 
 [[chat-session-lifetime]]
 === Chat Session Lifetime
 
 Each active chat session has an inactivity timeout.
-The timer restarts each time you send a `USING AI` statement to the chat session.
+The timer restarts each time the chat session gets a response from the LLM.
 If the timer runs out, the chat session expires and the Query Service deletes it.
 
 The default inactivity timeout is 60 minutes.
@@ -234,8 +240,6 @@ To change the inactivity timeout of an active chat session, update the `inactivi
 The new value must also be 60 minutes or longer.
 
 The inactivity timeout does not apply to paused chat sessions.
-
-// TODO(TW): The query service also accepts an ALTER CHAT statement with chatId and timeout options (server/request.go, alterChatWithOpts). It isn't in DOC-14119. Confirm with engineering whether ALTER CHAT is public and should be documented here.
 
 [[chat-session-limits]]
 === Chat Session Limits
@@ -267,7 +271,7 @@ Each query node limits how many natural language requests it processes at the sa
 This applies to every request that calls an LLM, in or out of a chat session.
 
 * Each query node processes up to 4 natural language requests at the same time.
-* Up to 16 more requests can wait for their turn.
+* Up to 15 more requests can wait for their turn.
 If more requests arrive, the Query Service rejects them with an error.
 * A waiting request waits for up to 20 seconds.
 After that, the Query Service rejects it with a timeout error.
@@ -323,11 +327,13 @@ The result can contain the following objects:
 `USING AI` reports this object in a chat session.
 `END CHAT`, `PAUSE CHAT`, and `RESUME CHAT` also report it.
 
-Each object contains the `promptTokens`, `completionTokens`, and `totalTokens` fields.
+Each object contains the following fields:
+
+* `promptTokens`: The number of tokens in the prompts sent to the LLM.
+* `completionTokens`: The number of tokens that the LLM generated.
+* `totalTokens`: The sum of the prompt and completion tokens.
 
 NOTE: The Query Service does not report token usage for Capella iQ.
-
-// TODO(TW): Confirm the token fields with a real response from an 8.5 build.
 
 == See Also
 

@@ -1,7 +1,7 @@
 = USING AI
 :page-topic-type: reference
 :imagesdir: ../../assets/images
-:description: The USING AI statement allows you to generate {sqlpp} queries from natural language prompts.
+:description: The USING AI statement generates {sqlpp} queries from natural language prompts.
 :example-note: To try this example, use xref:n1ql:n1ql-intro/cbq.adoc[cbq shell] with Couchbase Server version 8.0 or later.
 :query-settings: xref:n1ql:n1ql-manage/query-settings.adoc
 :natural_orgid: {query-settings}#natural_orgid
@@ -13,7 +13,6 @@
 :example-note-85: To try this example, use xref:n1ql:n1ql-intro/cbq.adoc[cbq shell] with Couchbase Server version 8.5 or later.
 :llm-provider: xref:guides:query-using-natural-language.adoc#configure-llm-provider
 
-// TODO(TW): Flag to the Query team in PR review: natural_chatid, natural_vendor, and natural_model are missing from the request parameters in cb-swagger (generated from the query repo spec). The {natural_chatid} anchor depends on it.
 
 [abstract]
 {description}
@@ -78,8 +77,8 @@ You can override them by specifying the relevant parameters in the <<optional-pa
 In Couchbase Server 8.5 and later, you can use the optional `AND KNOWLEDGE` keywords to specify that the prompt sent to the LLM should contain contextual hints from previously stored knowledge entries.
 If this clause is present, any knowledge entries stored in the specified keyspace or keyspaces are folded into the prompt as domain context before the LLM generates the {sqlpp} statement.
 
-The `AND KNOWLEDGE` clause is only effective in one-shot `USING AI` requests.
-When the request is part of an ongoing chat using the `natural_chatid` parameter or `chatId` setting, the `AND KNOWLEDGE` clause is ignored.
+In a chat session, the statement ignores this clause.
+For more information, see <<chat-session>>.
 
 Using this clause is equivalent to setting the `knowledge` option to `true`.
 
@@ -195,8 +194,8 @@ For more information, see xref:n1ql:n1ql-language-reference/createknowledge.adoc
 
 * `false`: Knowledge entries are not used.
 
-The `knowledge` option is only effective in one-shot `USING AI` requests.
-When the request is part of an ongoing chat using the `natural_chatid` option or the `chatId` setting, the `knowledge` option is ignored.
+In a chat session, the statement ignores this option.
+For more information, see <<chat-session>>.
 
 This option is equivalent to the `AND KNOWLEDGE` clause.
 
@@ -247,8 +246,10 @@ The LLM vendor to use through Capella iQ, such as `openai`.
 If you do not specify a vendor, the Query Service uses OpenAI when your organization has it enabled.
 Otherwise, it uses the first vendor that your organization has enabled.
 
+If specified, this value overrides the `natural_vendor` request-level parameter.
+
 You cannot use this option with your own LLM provider.
-If you do, the statement returns an error.
+If you also specify a provider configuration, the statement returns an error.
 
 | String
 
@@ -260,8 +261,10 @@ The LLM model to use through Capella iQ.
 If you specify a model, you must also specify a vendor.
 If you do not specify a model, Capella iQ uses its default model for the vendor.
 
+If specified, this value overrides the `natural_model` request-level parameter.
+
 You cannot use this option with your own LLM provider.
-If you do, the statement returns an error.
+If you also specify a provider configuration, the statement returns an error.
 
 | String
 
@@ -276,14 +279,8 @@ See <<example-9>>.
 
 To use a `USING AI` statement, you must provide access to an LLM and one or more keyspaces.
 If the statement is part of a chat session, you do not need to provide keyspaces.
-You can provide access to an LLM in one of the following ways:
-
-* Provide your Capella credentials and Capella organization ID to use Capella iQ.
-* Provide the configuration of your own LLM provider.
-For more information, see <<own-llm-provider>>.
-
-If you specify Capella credentials or a Capella organization ID, the Query Service uses Capella iQ, and you must specify both.
-Otherwise, the Query Service uses your own LLM provider.
+You can use Capella iQ or your own LLM provider.
+For how the Query Service chooses between them, see xref:guides:query-using-natural-language.adoc#configure-llm-provider[Configure an LLM Provider].
 
 You can provide these details in two ways:
 
@@ -300,6 +297,8 @@ In Couchbase Server 8.5 and later, you can also set the following request-level 
 
 * {natural_config}[natural_config]: The configuration of your own LLM provider.
 * {natural_chatid}[natural_chatid]: The chat ID of a chat session.
+* `natural_vendor`: The LLM vendor to use through Capella iQ.
+* `natural_model`: The LLM model to use through Capella iQ.
 * {natural_hint}[natural_hint]: A natural language hint for the LLM.
 
 You can set these parameters in the following ways:
@@ -336,6 +335,9 @@ In Couchbase Server 8.5 and later, you can send `USING AI` statements directly t
 To do this, specify the configuration of your LLM provider with the {natural_config}[natural_config] request-level parameter or the `config` option.
 Do not specify Capella credentials or a Capella organization ID.
 
+A user with the Full Admin role must also add the provider's URL to the cluster's access list for `CURL()`.
+For more information, see xref:guides:query-using-natural-language.adoc#configure-llm-provider[Configure an LLM Provider].
+
 The configuration is a JSON object.
 It must specify the LLM provider and the model.
 It must also specify credentials, unless the provider can authenticate in another way.
@@ -356,7 +358,7 @@ In a chat session, the `USING AI` statement works in the following way:
 * The statement ignores the `AND KNOWLEDGE` clause and the `knowledge` option.
 The chat session uses the knowledge setting that you set when you started it.
 * If you use Capella iQ and do not specify a vendor or a model, the statement reuses them from the chat session.
-It uses the vendor and model from the most recent Capella iQ request in the chat session.
+It reuses them only if the previous request in the chat session used Capella iQ.
 * If the vendor rejects the model, the statement returns an error.
 The chat session keeps the vendor and model that it used before.
 
@@ -423,7 +425,7 @@ The `requestTokens` and `chatTokens` objects contain the `promptTokens`, `comple
 
 In the following examples:
 
-* Replace `<USER>` with your Couchbase Capella username.
+* Replace `<USERNAME>` with your Capella username.
 * Replace `<PASSWORD>` with your Couchbase Capella password.
 * Replace `<ORGID>` with your Couchbase Capella organization ID.
 
@@ -436,7 +438,7 @@ In the following examples:
 [source, sqlpp]
 ----
 \set -natural_context travel-sample.inventory.hotel;
-\set -natural_cred <USER>:<PASSWORD>;
+\set -natural_cred <USERNAME>:<PASSWORD>;
 \set -natural_orgid <ORGID>;
 USING AI How many hotels provide free parking?;
 ----
@@ -478,7 +480,7 @@ USING AI How many hotels provide free parking?;
 .Request
 [source,sqlpp]
 ----
-\set -natural_cred <USER>:<PASSWORD>;
+\set -natural_cred <USERNAME>:<PASSWORD>;
 \set -natural_orgid <ORGID>;
 USING AI WITH {"keyspaces":["travel-sample.inventory.airline"],"execute":false} \
 How many airlines are based in United Kingdom?;
@@ -516,7 +518,7 @@ How many airlines are based in United Kingdom?;
 USING AI WITH
 {
   "creds": {
-    "user": "<USER>",
+    "user": "<USERNAME>",
     "pass": "<PASSWORD>"
   },
   "orgId": "<ORGID>",
@@ -560,7 +562,7 @@ List the names of all hotels in the same city as an airport;
 echo -n "Enter your password: "
 read -s p
 echo
-curl -s -d "natural_cred=<USER>:${p}" \
+curl -s -d "natural_cred=<USERNAME>:${p}" \
   -d 'pretty=true&statement=USING AI WITH {"keyspaces":"travel-sample.inventory.landmark",
   "orgId":"<ORGID>"} \
   How many landmarks are in the western hemisphere?' \
@@ -603,7 +605,7 @@ curl -s -d "natural_cred=<USER>:${p}" \
 .Request
 [source, sqlpp]
 ----
-\set -natural_cred <USER>:<PASSWORD>;
+\set -natural_cred <USERNAME>:<PASSWORD>;
 \set -natural_orgid <ORGID>;
 USING AI WITH {"keyspaces":["travel-sample.inventory.hotel"], "execute": true} \
 Insert a new hotel named "Sunset Inn" in "Miami, Florida" with a rating of 4;
@@ -644,7 +646,7 @@ This is because the Query Service executes the generated statement only if it's 
 .Request
 [source, sqlpp]
 ----
-\set -natural_cred <USER>:<PASSWORD>;
+\set -natural_cred <USERNAME>:<PASSWORD>;
 \set -natural_orgid <ORGID>;
 USING AI FOR FLEXINDEX WITH {"keyspaces":["travel-sample.inventory.hotel"]} \
 How many hotels are located in California?;
@@ -688,7 +690,7 @@ This example uses the same prompt as <<example-6>>, but specifies the `output` o
 .Request
 [source, sqlpp]
 ----
-\set -natural_cred <USER>:<PASSWORD>;
+\set -natural_cred <USERNAME>:<PASSWORD>;
 \set -natural_orgid <ORGID>;
 USING AI WITH {"keyspaces":["travel-sample.inventory.hotel"], "output":"ftssql"} \
 How many hotels are located in California?;
@@ -732,7 +734,7 @@ How many hotels are located in California?;
 .Request
 [source, sqlpp]
 ----
-\set -natural_cred <USER>:<PASSWORD>;
+\set -natural_cred <USERNAME>:<PASSWORD>;
 \set -natural_orgid <ORGID>;
 USING AI WITH {"keyspaces":["travel-sample.inventory.hotel"], "output":"jsudf"} \
 Create a function to list all hotels in California;
@@ -785,7 +787,7 @@ Create a function to list all hotels in California;
 .Request
 [source, sqlpp]
 ----
-\set -natural_cred <USER>:<PASSWORD>;
+\set -natural_cred <USERNAME>:<PASSWORD>;
 \set -natural_orgid <ORGID>;
 EXPLAIN USING AI WITH {"keyspaces":["travel-sample.inventory.hotel"]} \
 List the names and cities of hotels with a rating greater than 4;
@@ -908,7 +910,7 @@ CREATE KNOWLEDGE icao_hint
 .Request
 [source, sqlpp]
 ----
-\set -natural_cred <USER>:<PASSWORD>;
+\set -natural_cred <USERNAME>:<PASSWORD>;
 \set -natural_orgid <ORGID>;
 USING AI AND KNOWLEDGE
   WITH { "keyspaces": ["travel-sample.inventory.airport"] }
@@ -936,7 +938,7 @@ CREATE KNOWLEDGE icao_hint
 .Request
 [source, sqlpp]
 ----
-\set -natural_cred <USER>:<PASSWORD>;
+\set -natural_cred <USERNAME>:<PASSWORD>;
 \set -natural_orgid <ORGID>;
 USING AI
   WITH { "keyspaces": ["travel-sample.inventory.airport"],
@@ -971,8 +973,6 @@ USING AI WITH {
 }
 How many hotels provide free parking?;
 ----
-
-// TODO(TW): Run this example on an 8.5 build and add the response, including requestTokens.
 ====
 
 [[example-13]]
@@ -983,7 +983,7 @@ How many hotels provide free parking?;
 .Request
 [source, sqlpp]
 ----
-\set -natural_cred <USER>:<PASSWORD>;
+\set -natural_cred <USERNAME>:<PASSWORD>;
 \set -natural_orgid <ORGID>;
 BEGIN CHAT WITH {"keyspaces": ["travel-sample.inventory.hotel"]};
 USING AI How many hotels are there in London?;
@@ -994,8 +994,6 @@ The cbq shell sets the `natural_chatid` parameter after `BEGIN CHAT`, so both `U
 For the second prompt, the LLM uses the first prompt as context, so it generates a query that counts the hotels in London with free parking.
 
 For more information, see xref:n1ql:n1ql-language-reference/begin-chat.adoc[BEGIN CHAT].
-
-// TODO(TW): Run this example on an 8.5 build and add the responses, including chatId.
 ====
 
 [[using-ai-limitations]]

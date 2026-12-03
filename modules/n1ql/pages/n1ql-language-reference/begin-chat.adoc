@@ -10,8 +10,6 @@
 :llm-provider: xref:guides:query-using-natural-language.adoc#configure-llm-provider
 :sys-chats: xref:n1ql:n1ql-intro/sysinfo.adoc#sys-natural-chats
 
-// TODO(TW): Flag to the Query team in PR review: natural_chatid is missing from the request parameters in cb-swagger (generated from the query repo spec). The {natural_chatid} anchor depends on it.
-
 [abstract]
 {description}
 
@@ -20,14 +18,14 @@
 Use the `BEGIN CHAT` statement to start a chat session for natural language querying.
 Unlike standalone xref:n1ql:n1ql-language-reference/using-ai.adoc[`USING AI`] statements, a chat session keeps your conversation history, so you can ask follow-up questions that build on earlier ones.
 
-With `USING AI`, you ask a question about your data in plain language, such as `How many hotels are in London?`.
+With `USING AI`, you ask a question about your data in plain language, such as `How many hotels are there in London?`.
 A large language model (LLM) translates the question into a {sqlpp} statement, and the Query Service can run it.
 For an introduction, see xref:guides:query-using-natural-language.adoc[Query Data Using Natural Language].
 
 In a chat session, the Query Service sends the conversation history to the LLM with each new question.
 The history includes your earlier questions and the {sqlpp} statements that the LLM generated for them.
 
-For example, after you ask `How many hotels are in London?`, you can ask `How many of them offer free parking?`.
+For example, after you ask `How many hotels are there in London?`, you can ask `How many of them offer free parking?`.
 The LLM understands that `them` refers to the hotels in London.
 
 When `BEGIN CHAT` runs successfully, it returns a chat ID.
@@ -135,7 +133,7 @@ When `BEGIN CHAT` runs successfully, the Query Service creates a chat session an
 To ask a question in the chat session, send a xref:n1ql:n1ql-language-reference/using-ai.adoc[`USING AI`] statement with the chat ID.
 You can specify the chat ID in one of the following ways:
 
-* Set the `natural_chatid` request-level parameter.
+* Set the {natural_chatid}[natural_chatid] request-level parameter.
 * Specify the `chatId` option in the `WITH` clause of the `USING AI` statement.
 
 In the cbq shell, you do not need to set the chat ID yourself.
@@ -152,7 +150,7 @@ The chat session belongs to the user who ran the `BEGIN CHAT` statement.
 Only the following users can use and manage the chat session:
 
 * The user who started the chat session.
-* Users with administrator privileges.
+* Users with the xref:learn:security/roles.adoc#full-admin[Full Admin] role.
 
 You cannot start a new chat session in a request that already specifies a chat ID.
 If the `natural_chatid` request-level parameter is set, `BEGIN CHAT` returns an error.
@@ -170,17 +168,8 @@ For more information, see xref:guides:query-using-natural-language.adoc#chat-ses
 === Query Node Affinity
 
 The Query Service holds the chat session in memory on the query node that ran the `BEGIN CHAT` statement.
-The chat session is available on that query node only.
 Send all requests for the chat session to the same query node.
-
-If you use the cbq shell, the shell sends all requests to that query node for you.
-It stops when you end or pause the chat session.
-
-If a request for the chat session reaches a different query node, the request returns an error.
-The error says that no chat session exists with that chat ID.
-
-If you use an SDK or the Query REST API, send the requests to the Query Service endpoint of that query node.
-To find the query node that holds a chat session, check the `node` field in the {sys-chats}[system:natural_chats] catalog.
+For more information, see xref:guides:query-using-natural-language.adoc#chat-sessions-and-query-nodes[Chat Sessions and Query Nodes].
 
 == Result
 
@@ -195,7 +184,7 @@ A JSON object that contains the following:
 
 In the following examples:
 
-* Replace `<USER>` with your Capella username.
+* Replace `<USERNAME>` with your Capella username.
 * Replace `<ORGID>` with your Capella organization ID.
 
 These examples use Capella iQ.
@@ -261,7 +250,7 @@ The cbq shell sets the `natural_chatid` parameter after `BEGIN CHAT`, so you onl
 .Request
 [source,sqlpp]
 ----
-\set -natural_cred <USER>;
+\set -natural_cred <USERNAME>;
 \set -natural_orgid <ORGID>;
 USING AI How many hotels are there in London?;
 ----

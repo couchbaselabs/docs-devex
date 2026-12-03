@@ -2163,9 +2163,7 @@ It includes active chat sessions on every query node in the cluster, and paused 
 
 Any user can query this catalog.
 Users see only the chat sessions that they started.
-Users with administrator privileges see all chat sessions.
-
-// TODO(TW): Confirm which roles grant the administrator privilege that bypasses the chat ownership check. Keep this in sync with BEGIN CHAT.
+Users with the xref:learn:security/roles.adoc#full-admin[Full Admin] role see all chat sessions.
 
 NOTE: Paused chat sessions are available in Couchbase Server Enterprise Edition only.
 In Community Edition, the catalog contains active chat sessions only.
@@ -2200,12 +2198,28 @@ SELECT * FROM system:natural_chats;
         "builtin:Administrator"
       ]
     }
+  },
+  {
+    "natural_chats": {
+      "chatId": "ad69cfe4-f0c6-4c4d-b805-55d5cd6f33a4",
+      "keyspaces": [
+        "`default`:`travel-sample`.`inventory`.`hotel`"
+      ],
+      "paused": true,
+      "summary": "The user asked how many hotels are in London ...",
+      "tokens": {
+        "completion": 412,
+        "prompt": 5310,
+        "total": 5722
+      },
+      "users": [
+        "builtin:Administrator"
+      ]
+    }
   }
 ]
 ----
 ====
-
-// TODO(TW): Re-run this query on an 8.5 build and replace the result. The current result is based on the engineering ticket, updated for the users and prompt fields.
 
 The `system:natural_chats` catalog contains the following fields:
 
@@ -2232,7 +2246,15 @@ required
 |**inactivityTimeout** +
 optional
 |The inactivity timeout for an active chat session.
+For a paused chat session, this field is not present.
 For more information, see xref:guides:query-using-natural-language.adoc#chat-session-lifetime[Chat Session Lifetime].
+|String
+
+|**inactivity_timeout** +
+optional
+|The inactivity timeout for a paused chat session.
+This field is present only if the chat session used a timeout other than the default.
+For an active chat session, this field is not present.
 |String
 
 |**node** +
@@ -2261,11 +2283,29 @@ For more information, see xref:n1ql:n1ql-language-reference/pause-chat.adoc#summ
 
 |**prompt** +
 optional
-|The conversation history that the Query Service sends to the LLM with each new prompt.
+|The conversation history that the Query Service sends to the large language model (LLM) with each new prompt.
+If the chat session has no conversation history yet, or the conversation was summarized, this field is not present.
+|Object
+
+|**vendor** +
+optional
+|For a paused chat session, the Capella iQ vendor that the chat session last used.
+For an active chat session, this field is not present.
+|String
+
+|**model** +
+optional
+|For a paused chat session, the Capella iQ model that the chat session last used.
+For an active chat session, this field is not present.
+|String
+
+|**tokens** +
+optional
+|For a paused chat session, the number of LLM tokens that the chat session has used with your own LLM provider.
+The object contains the `prompt`, `completion`, and `total` fields.
+For an active chat session, this field is not present.
 |Object
 |===
-
-// TODO(TW): Paused rows come from the saved chat document, which uses different field names: inactivity_timeout instead of inactivityTimeout, and also vendor, model, and tokens. Confirm with engineering whether this is intended, and which fields to document for paused chat sessions.
 
 === Change the Inactivity Timeout
 
