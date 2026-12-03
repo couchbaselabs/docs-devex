@@ -1,0 +1,307 @@
+= PAUSE CHAT
+:page-topic-type: reference
+:page-status: Couchbase Server 8.5
+:page-edition: Enterprise Edition
+:imagesdir: ../../assets/images
+:description: The PAUSE CHAT statement saves an chat session and removes it from memory, so you can resume the conversation later.
+:example-note: To try this example, use xref:n1ql:n1ql-intro/cbq.adoc[cbq shell] with Couchbase Server version 8.5 or later.
+:query-settings: xref:n1ql:n1ql-manage/query-settings.adoc
+:natural_orgid: {query-settings}#natural_orgid
+:natural_cred: {query-settings}#natural_cred
+:natural_chatid: {query-settings}#natural_chatid
+:natural_config: {query-settings}#natural_config
+:llm-provider: xref:guides:query-using-natural-language.adoc#configure-llm-provider
+:sys-chats: xref:n1ql:n1ql-intro/sysinfo.adoc#sys-natural-chats
+:query-metadata: xref:n1ql:n1ql-manage/query-plan-stability.adoc#_storage
+
+[abstract]
+{description}
+
+== Purpose
+
+Use the `PAUSE CHAT` statement to save a chat session that you started with xref:n1ql:n1ql-language-reference/begin-chat.adoc[BEGIN CHAT].
+
+`PAUSE CHAT` saves the chat session, including its conversation history, and removes it from the query node's memory.
+
+Use it in the following cases:
+
+* You want to continue the conversation later, but you do not want the chat session to expire after its inactivity timeout.
+* The query node has reached its limit of active chat sessions, and you want to free up space without losing your conversation.
+
+To continue the conversation, use xref:n1ql:n1ql-language-reference/resume-chat.adoc[RESUME CHAT].
+
+`PAUSE CHAT` can also summarize the conversation before it saves it.
+A summary uses less storage and memory than the full conversation history.
+It also gives the large language model (LLM) a shorter context, which can improve its responses.
+
+== Prerequisites
+
+Before you use the `PAUSE CHAT` statement, make sure you have the following:
+
+* The chat ID of an active chat session.
+* Access to the chat session.
+Only the user who started the chat session, or a user with the xref:learn:security/roles.adoc#full-admin[Full Admin] role, can pause it.
+* To summarize the conversation, access to an LLM, through Capella iQ or your own LLM provider.
+For more information, see <<summarization>>.
+
+[[syntax]]
+== Syntax
+
+[source,ebnf]
+----
+include::partial$grammar/utility.ebnf[tag=pause-chat]
+----
+
+image::n1ql-language-reference/pause-chat.png["Syntax diagram: see source code listing", align=left]
+
+[horizontal]
+options::
+[Optional] A JSON object that specifies <<optional-parameters,options>> for the statement.
++
+By default, the statement uses the {natural_chatid}[natural_chatid] request-level parameter to determine which chat session to pause.
+To override it, specify the `chatId` option.
+
+[[optional-parameters]]
+=== Options
+
+[cols="1a,3a,1a"]
+|===
+| Name | Description | Schema
+
+| **chatId** +
+optional
+| The chat ID of the chat session to pause.
+
+If specified, this value overrides the `natural_chatid` request-level parameter.
+
+You must specify the chat ID either with this option or with the `natural_chatid` request-level parameter.
+If you do not specify a chat ID, the statement returns an error.
+
+| String
+
+| **summarize** +
+optional
+| Whether to summarize the conversation before saving it.
+
+* `true`: The Query Service always summarizes the conversation.
+* `false`: The Query Service never summarizes the conversation, and saves the full conversation history.
+
+If you do not specify this option, the Query Service summarizes long conversations automatically.
+For more information, see <<summarization>>.
+
+| Boolean
+
+| **creds** +
+optional
+| Couchbase Capella account credentials to use for summarization through Capella iQ.
+
+If specified, this value overrides the `natural_cred` request-level parameter.
+For the format, see the `creds` option of the xref:n1ql:n1ql-language-reference/using-ai.adoc#optional-parameters[USING AI] statement.
+
+| String or object
+
+| **orgId** +
+optional
+| Couchbase Capella organization ID to use for summarization through Capella iQ.
+
+If specified, this value overrides the `natural_orgid` request-level parameter.
+
+| String
+
+| **vendor** +
+optional
+| The LLM vendor to use for summarization through Capella iQ, such as `openai`.
+
+If specified, this value overrides the `natural_vendor` request-level parameter.
+
+If you do not specify a vendor or a model, the Query Service reuses them from the chat session.
+It reuses them only if the previous request in the chat session used Capella iQ.
+
+You cannot use this option with your own LLM provider.
+If you also specify a provider configuration, the statement returns an error.
+
+| String
+
+| **model** +
+optional
+| The LLM model to use for summarization through Capella iQ.
+
+If specified, this value overrides the `natural_model` request-level parameter.
+
+If you specify a model, you must also specify a vendor.
+
+You cannot use this option with your own LLM provider.
+If you also specify a provider configuration, the statement returns an error.
+
+| String
+
+| **config** +
+optional
+| The configuration of your own LLM provider to use for summarization.
+
+If specified, this value overrides the `natural_config` request-level parameter.
+The object must specify the provider and the model.
+For the fields of this object, see xref:n1ql:n1ql-manage/query-settings.adoc#RequestNaturalConfig[Natural Language Request Configuration].
+
+| Object
+|===
+
+If you specify any other option, the statement returns an error.
+
+[[usage]]
+== Usage
+
+`PAUSE CHAT` works only on an active chat session, and only on the query node that holds the chat session in memory.
+On any other query node, the statement returns an error.
+For more information, see xref:guides:query-using-natural-language.adoc#chat-sessions-and-query-nodes[Chat Sessions and Query Nodes].
+
+When `PAUSE CHAT` runs successfully, the Query Service does the following:
+
+. Summarizes the conversation, if required.
+For more information, see <<summarization>>.
+. Saves the chat session as a document in the `QUERY_METADATA` bucket.
+. Removes the chat session from memory on the query node.
+. Stops the inactivity timer for the chat session.
+
+If the `QUERY_METADATA` bucket does not exist, the Query Service creates it.
+For more information about this bucket, see {query-metadata}[Query Plan Stability].
+
+IMPORTANT: Do not drop the `QUERY_METADATA` bucket, and do not change or delete the paused chat session documents in it.
+If you drop the bucket, you lose all paused chat sessions, and you cannot recover them.
+To delete a paused chat session, use the {sys-chats}[system:natural_chats] catalog.
+
+A paused chat session has no inactivity timeout.
+The Query Service keeps a paused chat session for 7 days.
+After 7 days, the Query Service deletes it, and you cannot resume it.
+
+A paused chat session still appears in the {sys-chats}[system:natural_chats] catalog.
+
+If you use the cbq shell, and you started or resumed the chat session in the same shell session, the shell also does the following:
+
+* Unsets the `natural_chatid` parameter.
+* Stops routing requests to the query node that held the chat session.
+
+[[summarization]]
+=== Summarization
+
+When the Query Service summarizes a conversation, it sends the conversation history to the LLM.
+It then saves the summary in place of the full conversation history.
+After you resume the chat session, the LLM uses the summary as context for new prompts.
+
+If you do not specify the `summarize` option, the Query Service summarizes the conversation automatically when either of the following is true:
+
+* The conversation history is 10{nbsp}KiB or larger.
+* The conversation contains 8 or more messages.
+Each prompt and each LLM response counts as a separate message.
+
+To summarize the conversation, the Query Service needs access to an LLM.
+It chooses the LLM in the following way:
+
+* If you specify Capella credentials or a Capella organization ID, the Query Service uses Capella iQ.
+In this case, you must specify both the credentials and the organization ID.
+If you specify only one of them, the statement returns an error.
+* Otherwise, the Query Service uses your own LLM provider, as configured by the `config` option or the `natural_config` parameter.
+
+The Query Service does not reuse the provider and model from the chat session when you use your own LLM provider.
+Your provider configuration must specify the provider and the model.
+
+If you do not specify Capella credentials or a complete provider configuration, the result depends on the `summarize` option:
+
+* If `summarize` is `true`, the statement returns an error.
+* If you do not specify `summarize`, the Query Service saves the full conversation history without a summary.
+
+If summarization fails, the statement returns an error and does not pause the chat session.
+The chat session stays active.
+
+== Result
+
+A JSON object that contains the following:
+
+* The request ID.
+* The status.
+* The chat ID of the paused chat session.
+* Metrics for the request.
+
+If you use your own LLM provider, the result can also contain the following objects:
+
+* `requestTokens`: The number of LLM tokens that summarization used in this request.
+* `chatTokens`: The total number of LLM tokens that the chat session has used so far, including summarization.
+
+Each object contains the `promptTokens`, `completionTokens`, and `totalTokens` fields.
+For more information, see xref:guides:query-using-natural-language.adoc#token-usage[Track Token Usage].
+
+== Examples
+
+[[example-1]]
+.Pause a chat session with a request-level parameter
+====
+{example-note}
+
+.Request
+[source,sqlpp]
+----
+\set -natural_chatid "ad69cfe4-f0c6-4c4d-b805-55d5cd6f33a4";
+PAUSE CHAT;
+----
+
+If you started the chat session in the same cbq shell session, the shell has already set `natural_chatid`.
+In that case, you can run `PAUSE CHAT;` by itself.
+====
+
+[[example-2]]
+.Summarize and pause a chat session with Capella iQ
+====
+{example-note}
+
+In this example:
+
+* Replace `<USERNAME>` with your Capella username.
+* Replace `<ORGID>` with your Capella organization ID.
+
+.Request
+[source,sqlpp]
+----
+\set -natural_cred <USERNAME>;
+\set -natural_orgid <ORGID>;
+PAUSE CHAT WITH {
+  "chatId": "ad69cfe4-f0c6-4c4d-b805-55d5cd6f33a4",
+  "summarize": true
+};
+----
+
+When prompted, enter your Capella password.
+For more information, see xref:n1ql:n1ql-language-reference/using-ai.adoc#handling-passwords[Handling Passwords Securely].
+====
+
+[[example-3]]
+.Summarize and pause a chat session with your own LLM provider
+====
+{example-note}
+
+In this example:
+
+* Replace `<MODEL>` with the ID of a model from your LLM provider.
+* Replace `<CRED_ID>` with the ID of a credential in the xref:learn:security/credential-store.adoc[Couchbase credential store].
+
+.Request
+[source,sqlpp]
+----
+PAUSE CHAT WITH {
+  "chatId": "ad69cfe4-f0c6-4c4d-b805-55d5cd6f33a4",
+  "summarize": true,
+  "config": {
+    "provider": "openai",
+    "model": "<MODEL>",
+    "cred_id": "<CRED_ID>"
+  }
+};
+----
+====
+
+== See Also
+
+* xref:n1ql:n1ql-language-reference/begin-chat.adoc[BEGIN CHAT]
+* xref:n1ql:n1ql-language-reference/resume-chat.adoc[RESUME CHAT]
+* xref:n1ql:n1ql-language-reference/end-chat.adoc[END CHAT]
+* xref:n1ql:n1ql-language-reference/using-ai.adoc[USING AI]
+* xref:guides:query-using-natural-language.adoc[Query Data Using Natural Language]
