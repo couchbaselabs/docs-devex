@@ -13,9 +13,9 @@
 
 == Purpose
 
-Use the END CHAT statement to close a chat session that you started with xref:n1ql:n1ql-language-reference/begin-chat.adoc[BEGIN CHAT].
+Use the `END CHAT` statement to close a chat session that you started with xref:n1ql:n1ql-language-reference/begin-chat.adoc[BEGIN CHAT].
 
-END CHAT deletes the chat session and its conversation history.
+`END CHAT` deletes the chat session and its conversation history.
 This frees memory on the query node, so you and other users can start new chat sessions.
 
 You cannot recover a chat session after you end it.
@@ -23,7 +23,7 @@ To continue the conversation later, use xref:n1ql:n1ql-language-reference/pause-
 
 == Prerequisites
 
-Before you use the END CHAT statement, make sure you have the following:
+Before you use the `END CHAT` statement, make sure you have the following:
 
 * The chat ID of an active chat session.
 * Access to the chat session.
@@ -37,14 +37,13 @@ Only the user who started the chat session, or a user with administrator privile
 include::partial$grammar/utility.ebnf[tag=end-chat]
 ----
 
-// TODO(TW): Generate the syntax diagram and uncomment the following line.
-// image::n1ql-language-reference/end-chat.png["Syntax diagram: see source code listing", align=left]
+image::n1ql-language-reference/end-chat.png["Syntax diagram: see source code listing", align=left]
 
 [horizontal]
 options::
 [Optional] A JSON object that specifies <<optional-parameters,options>> for the statement.
 +
-By default, the statement uses the {natural_chatid}[natural_chatid] request-level parameter to determine which chat session to end.
+By default, the statement uses the `natural_chatid` request-level parameter to determine which chat session to end.
 To override it, specify the `chatId` option.
 
 [[optional-parameters]]
@@ -58,7 +57,7 @@ To override it, specify the `chatId` option.
 optional
 | The chat ID of the chat session to end.
 
-If specified, this value overrides the {natural_chatid}[natural_chatid] request-level parameter.
+If specified, this value overrides the `natural_chatid` request-level parameter.
 
 You must specify the chat ID either with this option or with the `natural_chatid` request-level parameter.
 If you do not specify a chat ID, the statement returns an error.
@@ -71,11 +70,11 @@ If you specify any other option, the statement returns an error.
 [[usage]]
 == Usage
 
-END CHAT works only on an active chat session, and only on the query node that holds the chat session in memory.
+`END CHAT` works only on an active chat session, and only on the query node that holds the chat session in memory.
 On any other query node, the statement returns an error.
 For more information, see xref:n1ql:n1ql-language-reference/begin-chat.adoc#query-node[Query Node Affinity].
 
-When END CHAT runs successfully, the Query Service does the following:
+When `END CHAT` runs successfully, the Query Service does the following:
 
 . Stops the inactivity timer for the chat session.
 . Removes the chat session and its conversation history from memory.
@@ -91,14 +90,11 @@ You do not need to end a chat session that has expired.
 The Query Service deletes an active chat session automatically when its inactivity timeout runs out.
 For more information, see xref:guides:query-using-natural-language.adoc#chat-session-lifetime[Chat Session Lifetime].
 
-[[delete-chats]]
-=== Delete Paused Chat Sessions or Sessions on Other Nodes
-
-You cannot use END CHAT to delete a paused chat session.
+You cannot use `END CHAT` to delete a paused chat session.
 You also cannot use it to end a chat session that a different query node holds.
 
-To delete these chat sessions, run a DELETE statement on the `system:natural_chats` catalog instead.
-A DELETE statement works from any query node, and it deletes both active and paused chat sessions.
+To delete these chat sessions, run a `DELETE` statement on the `system:natural_chats` catalog instead.
+A `DELETE` statement works from any query node, and it deletes both active and paused chat sessions.
 For more information, see {sys-chats}[Monitor Chat Sessions].
 
 == Result
@@ -113,29 +109,14 @@ A JSON object that contains the following:
 If the chat session used your own LLM provider, the result also contains a `chatTokens` object.
 This object shows the total number of LLM tokens that the chat session used with your own LLM provider:
 
-* `promptTokens` -- The number of tokens in the prompts sent to the LLM.
-* `completionTokens` -- The number of tokens that the LLM generated.
-* `totalTokens` -- The sum of the prompt and completion tokens.
+* `promptTokens`: The number of tokens in the prompts sent to the LLM.
+* `completionTokens`: The number of tokens that the LLM generated.
+* `totalTokens`: The sum of the prompt and completion tokens.
 
 The Query Service does not count tokens for requests that use Capella iQ.
 If the chat session used Capella iQ only, the result does not contain the `chatTokens` object.
 
-[source,json]
-----
-{
-    "requestID": "...",
-    "status": "success",
-    "chatId": "...",
-    "metrics": { ... },
-    "chatTokens": {
-        "promptTokens": ...,
-        "completionTokens": ...,
-        "totalTokens": ...
-    }
-}
-----
-
-// TODO(TW): Confirm the field order and the position of chatTokens with a real response from an 8.5 build.
+For more information, see xref:guides:query-using-natural-language.adoc#token-usage[Track Token Usage].
 
 == Examples
 
@@ -152,8 +133,8 @@ END CHAT;
 \unset -natural_chatid;
 ----
 
-If you set `natural_chatid` with the `\set` command, the shell does not unset it after END CHAT.
-Unset it yourself, or the next BEGIN CHAT statement returns an error.
+If you set `natural_chatid` with the `\set` command, the shell does not unset it after `END CHAT`.
+Unset it yourself, or the next `BEGIN CHAT` statement returns an error.
 
 If you started the chat session in the same cbq shell session, the shell has already set `natural_chatid`.
 In that case, you can run `END CHAT;` by itself.

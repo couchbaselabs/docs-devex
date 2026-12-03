@@ -14,21 +14,19 @@
 
 == Purpose
 
-Use the RESUME CHAT statement to continue a chat session that you saved with xref:n1ql:n1ql-language-reference/pause-chat.adoc[PAUSE CHAT].
+Use the `RESUME CHAT` statement to continue a chat session that you saved with xref:n1ql:n1ql-language-reference/pause-chat.adoc[PAUSE CHAT].
 
-RESUME CHAT loads the saved chat session back into memory, including its conversation history or summary.
+`RESUME CHAT` loads the saved chat session back into memory, including its conversation history or summary.
 You can then send xref:n1ql:n1ql-language-reference/using-ai.adoc[USING AI] statements to the chat session.
 The large language model (LLM) uses the earlier conversation as context.
 
 == Prerequisites
 
-Before you use the RESUME CHAT statement, make sure you have the following:
+Before you use the `RESUME CHAT` statement, make sure you have the following:
 
 * The chat ID of a paused chat session.
 * Access to the chat session.
 Only the user who started the chat session, or a user with administrator privileges, can resume it.
-
-// TODO(TW): Confirm which roles grant the administrator privilege that bypasses the chat ownership check. Keep this in sync with BEGIN CHAT.
 
 [[syntax]]
 == Syntax
@@ -38,8 +36,7 @@ Only the user who started the chat session, or a user with administrator privile
 include::partial$grammar/utility.ebnf[tag=resume-chat]
 ----
 
-// TODO(TW): Generate the syntax diagram and uncomment the following line.
-// image::n1ql-language-reference/resume-chat.png["Syntax diagram: see source code listing", align=left]
+image::n1ql-language-reference/resume-chat.png["Syntax diagram: see source code listing", align=left]
 
 [horizontal]
 options::
@@ -72,19 +69,19 @@ If you specify any other option, the statement returns an error.
 [[usage]]
 == Usage
 
-You can run RESUME CHAT on any query node in the cluster.
+You can run `RESUME CHAT` on any query node in the cluster.
 It does not need to be the query node that held the chat session before you paused it.
 
-When RESUME CHAT runs successfully, the Query Service does the following:
+When `RESUME CHAT` runs successfully, the Query Service does the following:
 
-. Loads the saved chat session into memory on the query node that ran the RESUME CHAT statement.
+. Loads the saved chat session into memory on the query node that ran the `RESUME CHAT` statement.
 . Deletes the saved copy of the chat session.
 . Restarts the inactivity timer for the chat session.
 
 The resumed chat session keeps the keyspaces, inactivity timeout, and knowledge setting that you set when you started it.
 For more information, see xref:guides:query-using-natural-language.adoc#chat-session-lifetime[Chat Session Lifetime].
 
-After you resume the chat session, it is available only on the query node that ran the RESUME CHAT statement.
+After you resume the chat session, it is available only on the query node that ran the `RESUME CHAT` statement.
 Send all further requests for the chat session to this query node.
 For more information, see xref:n1ql:n1ql-language-reference/begin-chat.adoc#query-node[Query Node Affinity].
 
@@ -97,10 +94,10 @@ If you use the cbq shell, the shell does the following:
 === Resume a Chat Session Once
 
 You can resume a paused chat session only once.
-RESUME CHAT deletes the saved copy, so a second RESUME CHAT for the same chat ID returns an error.
+`RESUME CHAT` deletes the saved copy, so a second `RESUME CHAT` for the same chat ID returns an error.
 To save the chat session again, pause it again.
 
-RESUME CHAT also returns an error in the following cases:
+`RESUME CHAT` also returns an error in the following cases:
 
 * The chat session is already active.
 * The Query Service deleted the paused chat session after 7 days.
@@ -119,21 +116,12 @@ A JSON object that contains the following:
 * The chat ID of the resumed chat session.
 * Metrics for the request.
 
-If the chat session used your own LLM provider, the result can also contain a `chatTokens` object.
-This object shows the total number of LLM tokens that the chat session has used so far.
-For more information, see xref:n1ql:n1ql-language-reference/end-chat.adoc[END CHAT].
+If the chat session used your own LLM provider, the result can also contain the following object:
 
-// TODO(TW): Confirm the response format and the position of chatTokens with a real response from an 8.5 build.
+* `chatTokens`: The total number of LLM tokens that the chat session has used so far.
 
-[source,json]
-----
-{
-    "requestID": "...",
-    "status": "success",
-    "chatId": "...",
-    "metrics": { ... }
-}
-----
+The object contains the `promptTokens`, `completionTokens`, and `totalTokens` fields.
+For more information, see xref:guides:query-using-natural-language.adoc#token-usage[Track Token Usage].
 
 == Examples
 
@@ -175,7 +163,7 @@ USING AI How many of them offer free parking?;
 When prompted, enter your Capella password.
 For more information, see xref:n1ql:n1ql-language-reference/using-ai.adoc#handling-passwords[Handling Passwords Securely].
 
-The cbq shell sets `natural_chatid` after RESUME CHAT, so the USING AI statement runs in the resumed chat session.
+The cbq shell sets `natural_chatid` after `RESUME CHAT`, so the `USING AI` statement runs in the resumed chat session.
 The LLM uses the earlier conversation as context.
 ====
 

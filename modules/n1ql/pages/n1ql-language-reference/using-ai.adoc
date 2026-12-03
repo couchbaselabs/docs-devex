@@ -20,16 +20,16 @@
 
 == Purpose
 
-You can use the USING AI statement to convert a natural language prompt into a {sqlpp} query.
+You can use the `USING AI` statement to convert a natural language prompt into a {sqlpp} query.
 When executed, the statement passes the input to Large Language Models (LLMs), which interpret the request and return the equivalent {sqlpp} query.
 
 For example, you can input prompts such as `How many airlines are based in Europe` or `List the names of all hotels in the same city as an airport`, and the statement generates the corresponding {sqlpp} query.
 
-If the generated statement is a SELECT query, the Query Service automatically executes it and returns the results.
+If the generated statement is a `SELECT` query, the Query Service automatically executes it and returns the results.
 For all other query types, it returns the generated statement as a string without executing it.
 However, you can modify this behavior by using the <<optional-parameters, execute>> option.
 
-In Couchbase Server 8.5 and later, you can also send USING AI statements to a chat session.
+In Couchbase Server 8.5 and later, you can also send `USING AI` statements to a chat session.
 In a chat session, the LLM uses your earlier prompts as context, so you can ask follow-up questions.
 For more information, see <<chat-session>>.
 
@@ -39,15 +39,16 @@ For example, in a query like `SELECT ai FROM XYZ`, you can use `ai` as a field n
 
 == Prerequisites
 
-Before you use the USING AI statement, make sure you have access to an LLM in one of the following ways:
+Before you use the `USING AI` statement, make sure you have access to an LLM in one of the following ways:
 
-* Through Capella iQ.
-You need a Couchbase Capella account, with its credentials and organization ID.
-You can use Capella iQ with any instance of Couchbase Server 8.0 or later.
-* Through your own LLM provider.
-Supported providers are OpenAI, Amazon Bedrock, and Google Gemini.
+* Through Capella iQ: 
+** You need a Couchbase Capella account, with its credentials and organization ID.
+** You can use Capella iQ with any instance of Couchbase Server 8.0 or later.
+
+* Through your own LLM provider: 
+** Supported providers are OpenAI, Amazon Bedrock, and Google Gemini.
 You can also use a self-hosted model with an OpenAI-compatible API.
-You need Couchbase Server 8.5 or later, and the details and credentials for your LLM provider.
+** You need Couchbase Server 8.5 or later, and the details and credentials for your LLM provider.
 For more information, see <<own-llm-provider>>.
 
 [[syntax]]
@@ -77,7 +78,7 @@ You can override them by specifying the relevant parameters in the <<optional-pa
 In Couchbase Server 8.5 and later, you can use the optional `AND KNOWLEDGE` keywords to specify that the prompt sent to the LLM should contain contextual hints from previously stored knowledge entries.
 If this clause is present, any knowledge entries stored in the specified keyspace or keyspaces are folded into the prompt as domain context before the LLM generates the {sqlpp} statement.
 
-The `AND KNOWLEDGE` clause is only effective in one-shot USING AI requests.
+The `AND KNOWLEDGE` clause is only effective in one-shot `USING AI` requests.
 When the request is part of an ongoing chat using the `natural_chatid` parameter or `chatId` setting, the `AND KNOWLEDGE` clause is ignored.
 
 Using this clause is equivalent to setting the `knowledge` option to `true`.
@@ -146,8 +147,8 @@ optional
 | Indicates if the generated statement should be executed automatically.
 
 If `TRUE`, the Query Service executes the generated statement and returns the results.
-This applies only if the statement is a SELECT query.
-For other statement types, such as INSERT, UPDATE, DELETE, UPSERT, or CREATE FUNCTION, the statement is not executed, even if `execute` is `TRUE`.
+This applies only if the statement is a `SELECT` query.
+For other statement types, such as `INSERT`, `UPDATE`, `DELETE`, `UPSERT`, or `CREATE FUNCTION`, the statement is not executed, even if `execute` is `TRUE`.
 See <<example-5>>.
 
 If `FALSE`, the generated statement is returned, but not executed.
@@ -162,16 +163,16 @@ optional
 
 Possible values are:
 --
-* `sql` --
+* `sql`: 
 Generates a standard {sqlpp} query.
 
-* `jsudf` --
+* `jsudf`:
 Generates a CREATE FUNCTION statement.
 You can use this to create a {sqlpp} managed JavaScript user-defined function.
 The Query Service does not execute the CREATE FUNCTION, even if `execute` is `TRUE`.
 You must run the generated statement separately to create the function.
 
-* `ftssql` --
+* `ftssql`:
 Generates a {sqlpp} query optimized for FTS or flex indexes.
 The Query Service appends a `USE INDEX (USING FTS)` clause to all `FROM` keyspaces in the generated query.
 This enables the query to use a flex index if it's available.
@@ -190,11 +191,11 @@ In Couchbase Server 8.5 and later, this option specifies whether the prompt sent
 
 For more information, see xref:n1ql:n1ql-language-reference/createknowledge.adoc[] and xref:n1ql:n1ql-language-reference/dropknowledge.adoc[].
 
-* `true` -- Any knowledge entries stored in the specified keyspace or keyspaces are folded into the prompt as domain context before the LLM generates the {sqlpp} statement.
+* `true`: Any knowledge entries stored in the specified keyspace or keyspaces are folded into the prompt as domain context before the LLM generates the {sqlpp} statement.
 
-* `false` -- Knowledge entries are not used.
+* `false`: Knowledge entries are not used.
 
-The `knowledge` option is only effective in one-shot USING AI requests.
+The `knowledge` option is only effective in one-shot `USING AI` requests.
 When the request is part of an ongoing chat using the `natural_chatid` option or the `chatId` setting, the `knowledge` option is ignored.
 
 This option is equivalent to the `AND KNOWLEDGE` clause.
@@ -267,13 +268,13 @@ If you do, the statement returns an error.
 |===
 
 
-TIP: You can prefix a USING AI statement with EXPLAIN or ADVISE to get the query plan or index recommendations for your generated query.
+TIP: You can prefix a `USING AI` statement with `EXPLAIN` or `ADVISE` to get the query plan or index recommendations for your generated query.
 See <<example-9>>.
 
 [[usage]]
 == Usage
 
-To use a USING AI statement, you must provide access to an LLM and one or more keyspaces.
+To use a `USING AI` statement, you must provide access to an LLM and one or more keyspaces.
 If the statement is part of a chat session, you do not need to provide keyspaces.
 You can provide access to an LLM in one of the following ways:
 
@@ -292,29 +293,31 @@ You can provide these details in two ways:
 [[request-level-parameters]]
 === Set Parameters at the Request Level
 
-You can set `natural_cred`, `natural_orgid`, and `natural_context` as request-level parameters, outside the USING AI statement.
-When set, these parameters apply to all subsequent USING AI statements in that session.
+You can set `natural_cred`, `natural_orgid`, and `natural_context` as request-level parameters, outside the `USING AI` statement.
+When set, these parameters apply to all subsequent `USING AI` statements in that session.
 
 In Couchbase Server 8.5 and later, you can also set the following request-level parameters:
 
-* {natural_config}[natural_config] -- The configuration of your own LLM provider.
-* {natural_chatid}[natural_chatid] -- The chat ID of a chat session.
-* {natural_hint}[natural_hint] -- A natural language hint for the LLM.
+* {natural_config}[natural_config]: The configuration of your own LLM provider.
+* {natural_chatid}[natural_chatid]: The chat ID of a chat session.
+* {natural_hint}[natural_hint]: A natural language hint for the LLM.
 
-For example, in the cbq shell, you can set these parameters using the `\set` command.
+You can set these parameters in the following ways:
+
+* In the cbq shell, use the `\set` command.
 See <<example-1>>.
+* In the Query Workbench, add them as named parameters in the xref:tools:query-workbench.adoc#query-preferences[Run-Time Preferences] window.
+Enter each parameter name without the `$` prefix, such as `natural_context`.
+The Query Workbench then sends it as a request-level parameter, not as a named parameter.
 
-// Commenting out the following lines for now as the statement does not work on the Query Workbench.
-//* In the Query Workbench, you can set these parameters in the xref:tools:query-workbench.adoc#query-preferences[Run-Time Preferences] window as named parameters, without the $ prefix.
-
-// For more information about how to set request-level parameters, see {query-settings}#section_nnj_sjk_k1b[Configure Queries].
+For more information about how to set request-level parameters, see {query-settings}#section_nnj_sjk_k1b[Configure Queries].
 
 Once configured, you do not need to specify the matching options in the WITH clause.
 
 [[inline-parameters]]
 === Set Parameters Inline
 
-You can set the `creds`, `orgId`, and `keyspaces` options directly in the `WITH` clause of the USING AI statement.
+You can set the `creds`, `orgId`, and `keyspaces` options directly in the `WITH` clause of the `USING AI` statement.
 If specified, these values override the `natural_cred`, `natural_orgid`, and `natural_context` parameters.
 
 In Couchbase Server 8.5 and later, the following options also override their matching request-level parameters:
@@ -329,7 +332,7 @@ See <<example-3>>.
 
 [.status]#Couchbase Server 8.5#
 
-In Couchbase Server 8.5 and later, you can send USING AI statements directly to your own LLM provider instead of Capella iQ.
+In Couchbase Server 8.5 and later, you can send `USING AI` statements directly to your own LLM provider instead of Capella iQ.
 To do this, specify the configuration of your LLM provider with the {natural_config}[natural_config] request-level parameter or the `config` option.
 Do not specify Capella credentials or a Capella organization ID.
 
@@ -339,14 +342,14 @@ It must also specify credentials, unless the provider can authenticate in anothe
 For the list of fields, see xref:n1ql:n1ql-manage/query-settings.adoc#RequestNaturalConfig[Natural Language Request Configuration].
 
 [[chat-session]]
-=== Use USING AI in a Chat Session
+=== Use `USING AI` in a Chat Session
 
 [.status]#Couchbase Server 8.5#
 
-In Couchbase Server 8.5 and later, you can send USING AI statements to a chat session that you started with xref:n1ql:n1ql-language-reference/begin-chat.adoc[BEGIN CHAT].
+In Couchbase Server 8.5 and later, you can send `USING AI` statements to a chat session that you started with xref:n1ql:n1ql-language-reference/begin-chat.adoc[BEGIN CHAT].
 To do this, specify the chat ID with the {natural_chatid}[natural_chatid] request-level parameter or the `chatId` option.
 
-In a chat session, the USING AI statement works in the following way:
+In a chat session, the `USING AI` statement works in the following way:
 
 * The Query Service sends the earlier prompts and generated statements in the chat session to the LLM as context.
 * The statement uses the keyspaces of the chat session, and ignores the `natural_context` parameter and the `keyspaces` option.
@@ -357,28 +360,12 @@ It uses the vendor and model from the most recent Capella iQ request in the chat
 * If the vendor rejects the model, the statement returns an error.
 The chat session keeps the vendor and model that it used before.
 
-You still need to provide access to an LLM for each USING AI statement in a chat session.
+You still need to provide access to an LLM for each `USING AI` statement in a chat session.
 
 If the conversation history of the chat session reaches its size limit, the statement returns an error.
 For more information, see xref:guides:query-using-natural-language.adoc#chat-session-limits[Chat Session Limits].
 
 For more information, see xref:n1ql:n1ql-language-reference/begin-chat.adoc[BEGIN CHAT].
-
-== Result
-
-A JSON object containing the generated statement, execution status, and metrics.
-
-If the generated statement is a SELECT query and the `execute` option is `TRUE` (default), the output includes the query results as well.
-
-In Couchbase Server 8.5 and later, the result can also contain the following fields:
-
-* `chatId` -- The chat ID, if the statement is part of a chat session.
-* `requestTokens` -- If you use your own LLM provider, the number of LLM tokens that this statement used.
-* `chatTokens` -- In a chat session with your own LLM provider, the total number of LLM tokens that the chat session has used.
-
-The `requestTokens` and `chatTokens` objects contain the `promptTokens`, `completionTokens`, and `totalTokens` fields.
-
-// TODO(TW): Confirm the token fields with a real response from an 8.5 build.
 
 [[handling-passwords]]
 == Handling Passwords Securely
@@ -418,6 +405,20 @@ curl -s -d "natural_cred=<your-username>:${p}" ...
 If you choose to reuse the password by setting an environment variable, it might be visible to other users on the system with sufficient privileges for process inspection (for example, through `/proc`).
 If security is a concern, consider using an HTTPS connection.
 
+== Result
+
+A JSON object containing the generated statement, execution status, and metrics.
+
+If the generated statement is a `SELECT` query and the `execute` option is `TRUE` (default), the output includes the query results as well.
+
+In Couchbase Server 8.5 and later, the result can also contain the following fields:
+
+* `chatId`: The chat ID, if the statement is part of a chat session.
+* `requestTokens`: If you use your own LLM provider, the number of LLM tokens that this statement used.
+* `chatTokens`: In a chat session with your own LLM provider, the total number of LLM tokens that the chat session has used.
+
+The `requestTokens` and `chatTokens` objects contain the `promptTokens`, `completionTokens`, and `totalTokens` fields.
+
 == Examples
 
 In the following examples:
@@ -427,7 +428,7 @@ In the following examples:
 * Replace `<ORGID>` with your Couchbase Capella organization ID.
 
 [[example-1]]
-.USING AI with default request parameters
+.`USING AI` with default request parameters
 ====
 {example-note}
 
@@ -470,7 +471,7 @@ USING AI How many hotels provide free parking?;
 ====
 
 [[example-2]]
-.USING AI with keyspace specified within the statement and execute set to FALSE
+.`USING AI` with keyspace specified within the statement and execute set to FALSE
 ====
 {example-note}
 
@@ -505,7 +506,7 @@ How many airlines are based in United Kingdom?;
 ====
 
 [[example-3]]
-.USING AI with all parameters directly in the statement
+.`USING AI` with all parameters directly in the statement
 ====
 {example-note}
 
@@ -551,7 +552,7 @@ List the names of all hotels in the same city as an airport;
 ====
 
 [[example-4]]
-.USING AI with the Query REST API
+.`USING AI` with the Query REST API
 ====
 .Request
 [source, sh]
@@ -595,7 +596,7 @@ curl -s -d "natural_cred=<USER>:${p}" \
 ----
 ====
 [[example-5]]
-.Natural language prompt generating an INSERT statement
+.Natural language prompt generating an `INSERT` statement
 ====
 {example-note}
 
@@ -632,11 +633,11 @@ Insert a new hotel named "Sunset Inn" in "Miami, Florida" with a rating of 4;
 }
 ----
 If you examine the `hotel` keyspace, you'll see that this document was not inserted, even though `execute` was set to `TRUE`.
-This is because the Query Service executes the generated statement only if it's a SELECT query.
+This is because the Query Service executes the generated statement only if it's a `SELECT` query.
 ====
 
 [[example-6]]
-.USING AI with the Flex Index hint
+.`USING AI` with the Flex Index hint
 ====
 {example-note}
 
@@ -678,7 +679,7 @@ How many hotels are located in California?;
 ====
 
 [[example-7]]
-.USING AI with output type `ftssql`
+.`USING AI` with output type `ftssql`
 ====
 {example-note}
 
@@ -724,7 +725,7 @@ How many hotels are located in California?;
 ====
 
 [[example-8]]
-.USING AI with output type `jsudf`
+.`USING AI` with output type `jsudf`
 ====
 {example-note}
 
@@ -777,7 +778,7 @@ Create a function to list all hotels in California;
 ====
 
 [[example-9]]
-.Prefixing USING AI with EXPLAIN
+.Prefixing `USING AI` with `EXPLAIN`
 ====
 {example-note}
 
@@ -892,7 +893,7 @@ List the names and cities of hotels with a rating greater than 4;
 ====
 
 [[example-10]]
-.USING AI AND KNOWLEDGE
+.`USING AI AND KNOWLEDGE`
 ====
 {example-note}
 
@@ -918,7 +919,7 @@ The knowledge in the keyspace is folded into the prompt as domain context before
 ====
 
 [[example-11]]
-.USING AI with knowledge option
+.`USING AI` with knowledge option
 ====
 {example-note}
 
@@ -948,14 +949,14 @@ The knowledge in the keyspace is folded into the prompt as domain context before
 
 
 [[example-12]]
-.USING AI with your own LLM provider
+.`USING AI` with your own LLM provider
 ====
 {example-note-85}
 
 In this example:
 
 * Replace `<MODEL>` with the ID of a model from your LLM provider.
-* Replace `<CRED_ID>` with the ID of a credential in the Couchbase credential store.
+* Replace `<CRED_ID>` with the ID of a credential in the xref:learn:security/credential-store.adoc[Couchbase credential store].
 
 .Request
 [source, sqlpp]
@@ -972,11 +973,10 @@ How many hotels provide free parking?;
 ----
 
 // TODO(TW): Run this example on an 8.5 build and add the response, including requestTokens.
-// TODO(TW): Link <CRED_ID> to the credential store documentation.
 ====
 
 [[example-13]]
-.USING AI in a chat session
+.`USING AI` in a chat session
 ====
 {example-note-85}
 
@@ -990,7 +990,7 @@ USING AI How many hotels are there in London?;
 USING AI How many of them offer free parking?;
 ----
 
-The cbq shell sets the `natural_chatid` parameter after BEGIN CHAT, so both USING AI statements run in the chat session.
+The cbq shell sets the `natural_chatid` parameter after `BEGIN CHAT`, so both `USING AI` statements run in the chat session.
 For the second prompt, the LLM uses the first prompt as context, so it generates a query that counts the hotels in London with free parking.
 
 For more information, see xref:n1ql:n1ql-language-reference/begin-chat.adoc[BEGIN CHAT].
@@ -1003,8 +1003,7 @@ For more information, see xref:n1ql:n1ql-language-reference/begin-chat.adoc[BEGI
 
 When using the statement, consider the following:
 
-* To execute the statement on Couchbase Server, use the cbq shell, an SDK, or the Query REST API.
-The statement does not function when run directly through the Query Workbench or Couchbase Shell (cbsh).
+* The statement does not function when run directly through Couchbase Shell (cbsh).
 * You cannot use the `creds` and `natural_cred` parameters with the following types of credentials:
 ** Single Sign-On (SSO)
 ** Multi-Factor Authentication (MFA)

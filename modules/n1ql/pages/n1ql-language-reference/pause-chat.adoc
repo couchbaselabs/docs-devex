@@ -14,16 +14,15 @@
 :sys-chats: xref:n1ql:n1ql-intro/sysinfo.adoc#sys-natural-chats
 :query-metadata: xref:n1ql:n1ql-manage/query-plan-stability.adoc#_storage
 
-// TODO(TW): The {query-metadata} link target exists on release/8.5 only. It resolves after this branch is up to date with release/8.5.
-
 [abstract]
 {description}
 
 == Purpose
 
-Use the PAUSE CHAT statement to save a chat session that you started with xref:n1ql:n1ql-language-reference/begin-chat.adoc[BEGIN CHAT].
+Use the `PAUSE CHAT` statement to save a chat session that you started with xref:n1ql:n1ql-language-reference/begin-chat.adoc[BEGIN CHAT].
 
-PAUSE CHAT saves the chat session, including its conversation history, and removes it from the query node's memory.
+`PAUSE CHAT` saves the chat session, including its conversation history, and removes it from the query node's memory.
+
 Use it in the following cases:
 
 * You want to continue the conversation later, but you do not want the chat session to expire after its inactivity timeout.
@@ -31,21 +30,19 @@ Use it in the following cases:
 
 To continue the conversation, use xref:n1ql:n1ql-language-reference/resume-chat.adoc[RESUME CHAT].
 
-PAUSE CHAT can also summarize the conversation before it saves it.
+`PAUSE CHAT` can also summarize the conversation before it saves it.
 A summary uses less storage and memory than the full conversation history.
 It also gives the large language model (LLM) a shorter context, which can improve its responses.
 
 == Prerequisites
 
-Before you use the PAUSE CHAT statement, make sure you have the following:
+Before you use the `PAUSE CHAT` statement, make sure you have the following:
 
 * The chat ID of an active chat session.
 * Access to the chat session.
 Only the user who started the chat session, or a user with administrator privileges, can pause it.
 * To summarize the conversation, access to an LLM, through Capella iQ or your own LLM provider.
 For more information, see <<summarization>>.
-
-// TODO(TW): Confirm which roles grant the administrator privilege that bypasses the chat ownership check. Keep this in sync with BEGIN CHAT.
 
 [[syntax]]
 == Syntax
@@ -55,14 +52,13 @@ For more information, see <<summarization>>.
 include::partial$grammar/utility.ebnf[tag=pause-chat]
 ----
 
-// TODO(TW): Generate the syntax diagram and uncomment the following line.
-// image::n1ql-language-reference/pause-chat.png["Syntax diagram: see source code listing", align=left]
+image::n1ql-language-reference/pause-chat.png["Syntax diagram: see source code listing", align=left]
 
 [horizontal]
 options::
 [Optional] A JSON object that specifies <<optional-parameters,options>> for the statement.
 +
-By default, the statement uses the {natural_chatid}[natural_chatid] request-level parameter to determine which chat session to pause.
+By default, the statement uses the `natural_chatid` request-level parameter to determine which chat session to pause.
 To override it, specify the `chatId` option.
 
 [[optional-parameters]]
@@ -76,7 +72,7 @@ To override it, specify the `chatId` option.
 optional
 | The chat ID of the chat session to pause.
 
-If specified, this value overrides the {natural_chatid}[natural_chatid] request-level parameter.
+If specified, this value overrides the `natural_chatid` request-level parameter.
 
 You must specify the chat ID either with this option or with the `natural_chatid` request-level parameter.
 If you do not specify a chat ID, the statement returns an error.
@@ -87,8 +83,8 @@ If you do not specify a chat ID, the statement returns an error.
 optional
 | Whether to summarize the conversation before saving it.
 
-* `true` -- The Query Service always summarizes the conversation.
-* `false` -- The Query Service never summarizes the conversation, and saves the full conversation history.
+* `true`: The Query Service always summarizes the conversation.
+* `false`: The Query Service never summarizes the conversation, and saves the full conversation history.
 
 If you do not specify this option, the Query Service summarizes long conversations automatically.
 For more information, see <<summarization>>.
@@ -99,7 +95,7 @@ For more information, see <<summarization>>.
 optional
 | Couchbase Capella account credentials to use for summarization through Capella iQ.
 
-If specified, this value overrides the {natural_cred}[natural_cred] request-level parameter.
+If specified, this value overrides the `natural_cred` request-level parameter.
 For the format, see the `creds` option of the xref:n1ql:n1ql-language-reference/using-ai.adoc#optional-parameters[USING AI] statement.
 
 | String or object
@@ -108,7 +104,7 @@ For the format, see the `creds` option of the xref:n1ql:n1ql-language-reference/
 optional
 | Couchbase Capella organization ID to use for summarization through Capella iQ.
 
-If specified, this value overrides the {natural_orgid}[natural_orgid] request-level parameter.
+If specified, this value overrides the `natural_orgid` request-level parameter.
 
 | String
 
@@ -139,7 +135,7 @@ If you do, the statement returns an error.
 optional
 | The configuration of your own LLM provider to use for summarization.
 
-If specified, this value overrides the {natural_config}[natural_config] request-level parameter.
+If specified, this value overrides the `natural_config` request-level parameter.
 The object must specify the provider and the model.
 For the fields of this object, see xref:n1ql:n1ql-manage/query-settings.adoc#RequestNaturalConfig[Natural Language Request Configuration].
 
@@ -151,11 +147,11 @@ If you specify any other option, the statement returns an error.
 [[usage]]
 == Usage
 
-PAUSE CHAT works only on an active chat session, and only on the query node that holds the chat session in memory.
+`PAUSE CHAT` works only on an active chat session, and only on the query node that holds the chat session in memory.
 On any other query node, the statement returns an error.
 For more information, see xref:n1ql:n1ql-language-reference/begin-chat.adoc#query-node[Query Node Affinity].
 
-When PAUSE CHAT runs successfully, the Query Service does the following:
+When `PAUSE CHAT` runs successfully, the Query Service does the following:
 
 . Summarizes the conversation, if required.
 For more information, see <<summarization>>.
@@ -165,6 +161,10 @@ For more information, see <<summarization>>.
 
 If the `QUERY_METADATA` bucket does not exist, the Query Service creates it.
 For more information about this bucket, see {query-metadata}[Query Plan Stability].
+
+IMPORTANT: Do not drop the `QUERY_METADATA` bucket, and do not change or delete the paused chat session documents in it.
+If you drop the bucket, you lose all paused chat sessions, and you cannot recover them.
+To delete a paused chat session, use the {sys-chats}[system:natural_chats] catalog.
 
 A paused chat session has no inactivity timeout.
 The Query Service keeps a paused chat session for 7 days.
@@ -220,23 +220,11 @@ A JSON object that contains the following:
 
 If you use your own LLM provider, the result can also contain the following objects:
 
-* `requestTokens` -- The number of LLM tokens that summarization used in this request.
-* `chatTokens` -- The total number of LLM tokens that the chat session has used so far, including summarization.
+* `requestTokens`: The number of LLM tokens that summarization used in this request.
+* `chatTokens`: The total number of LLM tokens that the chat session has used so far, including summarization.
 
 Each object contains the `promptTokens`, `completionTokens`, and `totalTokens` fields.
-For more information, see xref:n1ql:n1ql-language-reference/end-chat.adoc[END CHAT].
-
-// TODO(TW): Confirm the response format and the position of the token objects with a real response from an 8.5 build.
-
-[source,json]
-----
-{
-    "requestID": "...",
-    "status": "success",
-    "chatId": "...",
-    "metrics": { ... }
-}
-----
+For more information, see xref:guides:query-using-natural-language.adoc#token-usage[Track Token Usage].
 
 == Examples
 
@@ -245,9 +233,7 @@ In the following examples:
 * Replace `<USER>` with your Couchbase Capella username.
 * Replace `<ORGID>` with your Couchbase Capella organization ID.
 * Replace `<MODEL>` with the ID of a model from your LLM provider.
-* Replace `<CRED_ID>` with the ID of a credential in the Couchbase credential store.
-
-// TODO(TW): Link <CRED_ID> to the credential store documentation.
+* Replace `<CRED_ID>` with the ID of a credential in the xref:learn:security/credential-store.adoc[Couchbase credential store].
 
 [[example-1]]
 .Pause a chat session with a request-level parameter
