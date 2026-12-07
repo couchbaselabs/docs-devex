@@ -10,6 +10,8 @@
 :natural_config: {query-settings}#natural_config
 :natural_chatid: {query-settings}#natural_chatid
 :natural_hint: {query-settings}#natural_hint
+:natural_vendor: {query-settings}#natural_vendor
+:natural_model: {query-settings}#natural_model
 :example-note-85: To try this example, use xref:n1ql:n1ql-intro/cbq.adoc[cbq shell] with Couchbase Server version 8.5 or later.
 :llm-provider: xref:guides:query-using-natural-language.adoc#configure-llm-provider
 
@@ -67,8 +69,14 @@ prompt::
 options::
 [Optional] A JSON object specifying additional <<optional-parameters,options>> for the statement.
 +
-By default, the statement uses the {natural_orgid}[natural_orgid], {natural_cred}[natural_cred], and {natural_context}[natural_context] request-level parameters to determine the organization ID, credentials, and keyspaces for the request.
-You can override them by specifying the relevant parameters in the <<optional-parameters,options>> object.
+By default, the statement uses the following request-level parameters:
++
+* {natural_context}[natural_context]: The keyspaces for the request.
+* {natural_cred}[natural_cred] and {natural_orgid}[natural_orgid]: The credentials and organization ID for Capella iQ.
+* {natural_config}[natural_config]: The configuration of your own LLM provider.
+This is available in Couchbase Server 8.5 and later.
++
+To override any of them, specify the matching option in the <<optional-parameters,options>> object.
 
 === AND KNOWLEDGE
 
@@ -240,13 +248,11 @@ If specified, this value overrides the {natural_hint}[natural_hint] request-leve
 
 | **vendor** +
 optional
-| [.status]#Couchbase Server 8.5#
-
-The LLM vendor to use through Capella iQ, such as `openai`.
+| The LLM vendor to use through Capella iQ, such as `openai`.
 If you do not specify a vendor, the Query Service uses OpenAI when your organization has it enabled.
 Otherwise, it uses the first vendor that your organization has enabled.
 
-If specified, this value overrides the `natural_vendor` request-level parameter.
+If specified, this value overrides the {natural_vendor}[natural_vendor] request-level parameter.
 
 You cannot use this option with your own LLM provider.
 If you also specify a provider configuration, the statement returns an error.
@@ -255,13 +261,11 @@ If you also specify a provider configuration, the statement returns an error.
 
 | **model** +
 optional
-| [.status]#Couchbase Server 8.5#
-
-The LLM model to use through Capella iQ.
+| The LLM model to use through Capella iQ.
 If you specify a model, you must also specify a vendor.
 If you do not specify a model, Capella iQ uses its default model for the vendor.
 
-If specified, this value overrides the `natural_model` request-level parameter.
+If specified, this value overrides the {natural_model}[natural_model] request-level parameter.
 
 You cannot use this option with your own LLM provider.
 If you also specify a provider configuration, the statement returns an error.
@@ -293,12 +297,15 @@ You can provide these details in two ways:
 You can set `natural_cred`, `natural_orgid`, and `natural_context` as request-level parameters, outside the `USING AI` statement.
 When set, these parameters apply to all subsequent `USING AI` statements in that session.
 
-In Couchbase Server 8.5 and later, you can also set the following request-level parameters:
+You can also set the following request-level parameters:
+
+* {natural_vendor}[natural_vendor]: The LLM vendor to use through Capella iQ.
+* {natural_model}[natural_model]: The LLM model to use through Capella iQ.
+
+In Couchbase Server 8.5 and later, the following request-level parameters are also available:
 
 * {natural_config}[natural_config]: The configuration of your own LLM provider.
 * {natural_chatid}[natural_chatid]: The chat ID of a chat session.
-* `natural_vendor`: The LLM vendor to use through Capella iQ.
-* `natural_model`: The LLM model to use through Capella iQ.
 * {natural_hint}[natural_hint]: A natural language hint for the LLM.
 
 You can set these parameters in the following ways:
