@@ -177,6 +177,32 @@ After ejection, they must be accessed through disk reads.
 
 This new model of memory usage leads to higher residence ratios and greater access efficiency, at the cost of some additional CPU utilization, due to the more frequent performance of compression and decompression routines.
 
+[#large-index-keys]
+== Large Index Keys
+
+[.labels]
+[.edition]#{enterprise}#
+
+The size of the keys in a standard index affects how much memory, disk space, and CPU the index uses.
+An index key holds the values that the index definition names for each document, such as fields, objects, or arrays.
+
+Plasma stores index keys in pages.
+By default, Plasma splits a page when it holds 400 keys, and aims for pages of no more than 192{nbsp}KiB.
+When large keys make the average page larger than 192{nbsp}KiB, Plasma lowers the number of keys allowed in each page of that index, to as few as 4.
+Large index keys then have the following effects:
+
+* Pages are larger, so each index build, scan, and lookup moves more data and needs more buffer memory.
+* Plasma writes more data to disk, because it rewrites whole pages, and the log cleaner relocates them.
+* Plasma uses more CPU to compress and decompress pages.
+* The index uses more memory to locate its pages, because Plasma keeps the lowest key of each page in memory.
+* The recovery log is larger, because it stores the lowest and highest key of each page without compression.
+* Replicas of the same index can use different amounts of memory and disk space, because each copy of an index adjusts its own page limits.
+
+To check the size of the keys in an index, use the `avg_item_size` and `key_size_distribution` statistics from the xref:index-rest-stats:index.adoc[Index Statistics REST API], or the `index_avg_item_size` metric in xref:metrics-reference:index-service-metrics.adoc[Index Service Metrics].
+
+To keep index keys small, index only the fields that your queries need.
+Avoid using whole objects or large arrays as index keys.
+
 [#encryption-at-rest]
 == Encryption at Rest
 
