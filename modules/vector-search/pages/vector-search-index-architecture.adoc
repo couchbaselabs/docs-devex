@@ -124,6 +124,17 @@ All training occurs during building and merging <<segments,>>.
 IVF indexes that also use flat indexing automatically train to determine the centroids of cells, but still use exact vector comparisons within each cell.
 Training still occurs while building and merging <<segments,>>. 
 
+[#gpus-ivf]
+==== GPU Processing for IVF Indexes
+
+If your operational cluster includes Search Service nodes with GPUs, the Search Service can use those GPUs to improve IVF index creation, training, and <<query-gpu,searching>>.
+
+You turn on GPU processing for each `vector` child field in your Search Vector Index.
+For more information, see xref:search:type-mapping-options.adoc#gpu[Field Type Mapping Options] or the xref:search:search-index-params.adoc#gpu[`gpu` property].
+
+GPU processing applies to IVF indexes.
+<<flat,FLAT indexes>> do not contain enough vectors to use GPU processing.
+
 [#scalar-quant]
 ==== Scalar Quantization 
 
@@ -148,6 +159,15 @@ Results are scored, and based on the xref:search:search-request-params.adoc#sort
 
 For a Vector Search query, search results include the top `k` nearest neighbor vectors to the vector in the Search query. 
 For more information about how results are scored and returned for Search requests, see xref:search:run-searches.adoc#scoring[Scoring for Search Queries].
+
+[#query-gpu]
+=== Processing Queries with GPUs
+
+If you turn on xref:search:type-mapping-options.adoc#gpu[GPU processing for a vector field], the Search Service can use the GPUs on your cluster's Search Service nodes for query processing.
+
+The Search Service batches queries before sending them for GPU processing, which might cause a slight increase in latency for individual queries, while increasing overall performance.
+
+If your cluster's GPUs are unavailable at processing time, the Search Service automatically falls back to the standard Search query processing behavior.
 
 == See Also
 
