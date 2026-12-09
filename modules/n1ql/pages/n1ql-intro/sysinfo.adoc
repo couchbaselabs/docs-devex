@@ -77,6 +77,7 @@ a| [%hardbreaks]
 <<sys-all-sequences,system:all-sequences>>
 <<sys-settings,system:settings>>
 <<sys-knowledge,system:natural_knowledge>>
+<<sys-natural-chats,system:natural_chats>>
 xref:n1ql:n1ql-language-reference/auto-update-statistics.adoc#system_aus[system:aus]
 xref:n1ql:n1ql-language-reference/auto-update-statistics.adoc#system_aus_settings[system:aus_settings]
 |===
@@ -2151,6 +2152,201 @@ DELETE FROM system:natural_knowledge
 ----
 
 For more information, see xref:n1ql:n1ql-language-reference/dropknowledge.adoc[].
+
+[#sys-natural-chats]
+== Monitor Chat Sessions
+
+[.status]#Couchbase Server 8.5#
+
+The `system:natural_chats` catalog contains the chat sessions that you started with xref:n1ql:n1ql-language-reference/begin-chat.adoc[BEGIN CHAT].
+It includes active chat sessions on every query node in the cluster, and paused chat sessions.
+
+Any user can query this catalog.
+Users see only the chat sessions that they started.
+Users with the xref:learn:security/roles.adoc#full-admin[Full Admin] role see all chat sessions.
+
+NOTE: Paused chat sessions are available in Couchbase Server Enterprise Edition only.
+In Community Edition, the catalog contains active chat sessions only.
+
+[[view-chats]]
+=== View Chat Sessions
+
+To view your chat sessions, run the following query:
+
+====
+.Query
+[source,sqlpp]
+----
+SELECT * FROM system:natural_chats;
+----
+
+.Result
+[source,json]
+----
+[
+  {
+    "natural_chats": {
+      "chatId": "cc8577fd-ee0e-430a-8a6d-d2f1b29196c2",
+      "inactivityTimeout": "1h0m0s",
+      "keyspaces": [
+        "`default`:`travel-sample`.`inventory`.`hotel`",
+        "`default`:`travel-sample`.`inventory`.`airline`"
+      ],
+      "node": "127.0.0.1:9000",
+      "prompt": { ... },
+      "users": [
+        "builtin:Administrator"
+      ]
+    }
+  },
+  {
+    "natural_chats": {
+      "chatId": "ad69cfe4-f0c6-4c4d-b805-55d5cd6f33a4",
+      "keyspaces": [
+        "`default`:`travel-sample`.`inventory`.`hotel`"
+      ],
+      "paused": true,
+      "summary": "The user asked how many hotels are in London ...",
+      "tokens": {
+        "completion": 412,
+        "prompt": 5310,
+        "total": 5722
+      },
+      "users": [
+        "builtin:Administrator"
+      ]
+    }
+  }
+]
+----
+====
+
+The `system:natural_chats` catalog contains the following fields:
+
+[options="header", cols="~a,~a,~a"]
+|===
+|Name|Description|Schema
+
+|**chatId** +
+required
+|The chat ID of the chat session.
+|String
+
+|**keyspaces** +
+required
+|The keyspaces that the chat session asks questions about.
+Each keyspace is a full keyspace path.
+|Array of strings
+
+|**users** +
+required
+|The users who own the chat session.
+|Array of strings
+
+|**inactivityTimeout** +
+optional
+|The inactivity timeout for an active chat session.
+For a paused chat session, this field is not present.
+For more information, see xref:guides:query-using-natural-language.adoc#chat-session-lifetime[Chat Session Lifetime].
+|String
+
+|**inactivity_timeout** +
+optional
+|The inactivity timeout for a paused chat session.
+This field is present only if the chat session used a timeout other than the default.
+For an active chat session, this field is not present.
+|String
+
+|**node** +
+optional
+|The query node that holds an active chat session.
+For a paused chat session, this field is not present.
+|String
+
+|**paused** +
+optional
+|`true` for a paused chat session.
+For an active chat session, this field is not present.
+|Boolean
+
+|**knowledge** +
+optional
+|`true` if the chat session includes knowledge entries in its prompts.
+If the chat session does not use knowledge entries, this field is not present.
+|Boolean
+
+|**summary** +
+optional
+|The summary of the conversation, if PAUSE CHAT summarized it.
+For more information, see xref:n1ql:n1ql-language-reference/pause-chat.adoc#summarization[Summarization].
+|String
+
+|**prompt** +
+optional
+|The conversation history that the Query Service sends to the large language model (LLM) with each new prompt.
+If the chat session has no conversation history yet, or the conversation was summarized, this field is not present.
+|Object
+
+|**vendor** +
+optional
+|For a paused chat session, the Capella iQ vendor that the chat session last used.
+For an active chat session, this field is not present.
+|String
+
+|**model** +
+optional
+|For a paused chat session, the Capella iQ model that the chat session last used.
+For an active chat session, this field is not present.
+|String
+
+|**tokens** +
+optional
+|For a paused chat session, the number of LLM tokens that the chat session has used with your own LLM provider.
+The object contains the `prompt`, `completion`, and `total` fields.
+For an active chat session, this field is not present.
+|Object
+|===
+
+=== Change the Inactivity Timeout
+
+To change the inactivity timeout of an active chat session, run an UPDATE statement against `system:natural_chats`.
+You can set only the `inactivityTimeout` field.
+The new value must be 60 minutes or longer.
+For the accepted formats, see the `timeout` option of xref:n1ql:n1ql-language-reference/begin-chat.adoc#optional-parameters[BEGIN CHAT].
+
+You cannot change the inactivity timeout of a paused chat session.
+
+For example, to set the inactivity timeout of a chat session to 2 hours:
+
+[source,sqlpp]
+----
+UPDATE system:natural_chats
+  SET inactivityTimeout = "2h"
+  WHERE chatId = "cc8577fd-ee0e-430a-8a6d-d2f1b29196c2";
+----
+
+=== Delete Chat Sessions
+
+To delete a chat session, run a DELETE statement against `system:natural_chats`.
+You can delete active chat sessions on any query node, and paused chat sessions.
+
+For example, to delete a chat session:
+
+[source,sqlpp]
+----
+DELETE FROM system:natural_chats
+  WHERE chatId = "cc8577fd-ee0e-430a-8a6d-d2f1b29196c2";
+----
+
+To delete all the paused chat sessions that you have access to:
+
+[source,sqlpp]
+----
+DELETE FROM system:natural_chats
+  WHERE paused = true;
+----
+
+For more information, see xref:n1ql:n1ql-language-reference/end-chat.adoc[END CHAT].
 
 == Related Links
 
