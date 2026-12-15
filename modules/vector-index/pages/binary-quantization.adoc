@@ -162,18 +162,22 @@ Before you create the index, make sure that you meet the <<prerequisites>> and t
 [#creating-examples]
 === Examples
 
+The following examples use the `color-vector-sample.color.rgb` collection.
+The `embedding_vector_dot` field in this collection holds dense vectors with 1536 dimensions.
+To load this data, see xref:vector-index:hyperscale-vector-index.adoc#sample-data[Examples on this Page].
+
 .Create a Hyperscale Vector index with RaBitQ
 ====
-The following {sqlpp} statement creates a Hyperscale Vector index on a dense vector field with 768 dimensions.
+The following {sqlpp} statement creates a Hyperscale Vector index on the `embedding_vector_dot` field.
 The index uses RaBitQ with the default of 1 bit for each dimension.
+It keeps the full-precision vectors for rescoring.
 
 [source,sqlpp]
 ----
-CREATE VECTOR INDEX `idx_hotel_desc_rabitq`
-ON `travel-sample`.`inventory`.`hotel`(`description_vector` VECTOR)
-USING GSI
+CREATE VECTOR INDEX `color_desc_rabitq`
+ON `color-vector-sample`.`color`.`rgb`(`embedding_vector_dot` VECTOR)
 WITH {
-  "dimension": 768,
+  "dimension": 1536,
   "description": "IVF,RaBitQ",
   "similarity": "L2",
   "persist_full_vector": true
@@ -184,26 +188,20 @@ WITH {
 .Create a Composite Vector index with RaBitQ
 ====
 The following {sqlpp} statement creates a Composite Vector index.
-The index combines a scalar filter field, `city`, with a vector field.
+The index combines the `embedding_vector_dot` field with 2 scalar fields, `color` and `brightness`.
 It uses RaBitQ with 4 bits for each dimension.
 
 [source,sqlpp]
 ----
-CREATE INDEX `idx_hotel_city_vector_rabitq`
-ON `travel-sample`.`inventory`.`hotel`(`city`, `description_vector` VECTOR)
-USING GSI
+CREATE INDEX `color_desc_rabitq_idx`
+ON `color-vector-sample`.`color`.`rgb`(`embedding_vector_dot` VECTOR, color, brightness)
 WITH {
-  "dimension": 768,
+  "dimension": 1536,
   "description": "IVF,RaBitQ4",
-  "similarity": "L2",
-  "persist_full_vector": true
+  "similarity": "DOT"
 };
 ----
 ====
-
-// TODO(TW): Server 8.5 uses CREATE VECTOR INDEX for the Composite Vector example.
-// composite-vector-index.adoc uses CREATE INDEX for Composite Vector indexes. Confirm with Dev and fix the 8.5 page if needed.
-// The travel-sample hotel documents have no description_vector field. Confirm whether to keep these examples or use the color sample data.
 
 [#migrating]
 == Migrate an Existing Index to RaBitQ
