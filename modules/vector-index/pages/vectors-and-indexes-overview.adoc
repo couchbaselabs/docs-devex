@@ -268,7 +268,7 @@ It trades off some detail and accuracy for a smaller, more manageable data size.
 
 Unlike the indexing algorithms, you choose the quantization method you want Couchbase {product-name} to use when you create a Hyperscale Vector or Composite Vector index.
 
-Couchbase {product-name} supports two types of quantization:
+Couchbase {product-name} supports 3 types of quantization:
 
 [#pq]
 === Product Quantization (PQ)
@@ -355,6 +355,21 @@ You can also use it if you have a smaller dataset (hundreds of thousands to mill
 
 All three types of vector indexes support SQ quantization.
 
+[#rabitq]
+=== Randomized Binary Quantization (RaBitQ)
+
+Available in clusters running Couchbase Server 8.5 and later.
+
+Randomized Binary Quantization (RaBitQ) is a binary quantization method.
+It encodes each dimension of a vector in a small number of bits.
+At the default of 1 bit for each dimension, RaBitQ reduces vector size by up to 32 times compared with 32-bit floating point vectors.
+
+RaBitQ searches in two phases.
+First, it finds candidate vectors with a fast search of the binary-encoded index.
+Then, it rescores the candidates against the full-precision vectors to recover recall.
+
+Hyperscale Vector and Composite Vector indexes support RaBitQ for dense vectors.
+For more information, see xref:vector-index:binary-quantization.adoc[].
 
 === Choosing a Quantization Method
 
@@ -370,6 +385,8 @@ When deciding, consider the following:
 * Use SQ when you want higher accuracy than PQ, at the cost of lower compression and therefore more memory use.
 * Use PQ when you're willing to trade some accuracy for higher compression and less memory use.
 PQ is a good choice for larger datasets (millions to billions of vectors) where you want to reduce memory use and improve search performance.
+* Use RaBitQ when you have large datasets of high-dimensional vectors, with 384 dimensions or more.
+RaBitQ gives the highest compression and the fastest index builds, and uses rescoring to recover recall.
 
 You should also consider the potential need to retrain the index if your dataset changes over time.
 See the following section for more information about index training.

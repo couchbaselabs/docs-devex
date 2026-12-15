@@ -1,0 +1,295 @@
+= Binary Quantization with RaBitQ
+:page-topic-type: guide
+:page-ui-name: {ui-name}
+:page-product-name: {product-name}
+:description: RaBitQ is a binary quantization method that reduces the storage and memory requirements of Hyperscale Vector and Composite Vector indexes.
+:page-toclevels: 3
+
+[abstract]
+{description}
+
+Randomized Binary Quantization (RaBitQ) targets large-scale vector search workloads.
+It reduces memory use and makes candidate retrieval faster.
+In exchange, the first phase of a search is less accurate than a search of a full-precision index.
+
+At the default of 1 bit for each dimension, RaBitQ can make vectors as much as 32 times smaller.
+This comparison is with 32-bit floating point (FP32) vectors.
+The actual savings and performance depend on the following factors:
+
+* The number of dimensions in your vectors.
+* The distribution of your data.
+* The index configuration.
+* Whether the index keeps the full-precision vectors for rescoring.
+
+[#prerequisites]
+== Prerequisites
+
+* Your operational cluster must run Couchbase Server 8.5 or later.
+* You must use a Hyperscale Vector index or a Composite Vector index.
+* Your vectors must be dense vectors.
+RaBitQ does not support sparse vectors.
+
+// TODO(TW): Search Vector Indexes also support RaBitQ in Couchbase Server 8.5 (IDEA-1433).
+// Add a NOTE that links to vector-search:vector-search-index-architecture.adoc#ivf-binary after the Search binary quantization docs are ported to Capella.
+
+[#quantization-comparison]
+== Compare SQ, PQ, and RaBitQ
+
+The following table compares RaBitQ with Scalar Quantization (SQ) and Product Quantization (PQ).
+
+[cols="1,2,2,2,2,2",options="header"]
+|===
+| Quantization | Compression and storage | Recall and accuracy | Index build time | Query latency | When to choose
+
+| SQ
+| Moderate compression, about 4 times smaller than FP32.
+| High recall.
+SQ preserves the distribution of the vectors well.
+| Fast build.
+| Low latency for general queries.
+| You need a balanced default with predictable behavior and high recall.
+
+| PQ
+| High compression, from 8 to 64 times smaller than FP32.
+The compression depends on the number of subquantizers and bits.
+| Recall varies with the dataset and the codebook training.
+| Slower build.
+PQ must train a codebook.
+| Efficient search on memory-constrained datasets.
+| You need the most memory reduction on clustered datasets and can accept the training overhead.
+
+| RaBitQ
+| Highest compression, about 32 times smaller than FP32 at 1 bit for each dimension.
+Compression decreases as `nbit` increases.
+| Lower first-phase recall at 1 bit for each dimension.
+Rescoring in the second phase restores high recall.
+| Fast build, at least 3 times faster than PQ.
+| Fast candidate search.
+Rescoring adds a small query overhead.
+| You have large datasets of high-dimensional vectors and want a small memory footprint and fast builds.
+|===
+
+NOTE: Compression, recall, build time, and query latency depend on your data, your index configuration, and your query workload.
+Before you choose a quantization method for production, test it with representative data.
+
+[#recommended-use-and-dimensionality]
+== Recommended Use and Dimensionality
+
+RaBitQ works best on vectors with 384 dimensions or more.
+Embeddings from transformer models often have 384, 768, or 1536 dimensions.
+
+On these vectors, RaBitQ can reduce memory use by as much as 32 times.
+It also uses bitwise operations to make distance calculations faster.
+With rescoring, RaBitQ has little effect on the quality of search results.
+
+For vectors with fewer than 384 dimensions, use SQ or an index without quantization.
+These options give better recall in most cases and lose less accuracy from quantization.
+
+[#tuning]
+=== Tune the Number of Bits
+
+The `nbit` setting controls the number of bits that RaBitQ uses to encode each vector dimension.
+You set `nbit` as a suffix to `RaBitQ` in the `description` parameter.
+For example, `RaBitQ4` sets `nbit` to 4.
+The supported values are `1` to `9`.
+The default is `1`.
+
+[cols="1,2,2,3",options="header"]
+|===
+| `nbit` value | Compression compared with FP32 | Recall profile | Recommended use case
+
+| `1` (default)
+| Highest, about 32 times
+| Lowest first-phase recall.
+Relies on rescoring in the second phase.
+| Large, high-dimensional datasets where memory footprint and candidate search speed matter most.
+
+| `2` to `4`
+| Moderate, from 8 to 16 times
+| Balanced first-phase recall and compression.
+| General large-scale workloads that need a balance of memory savings and first-phase accuracy.
+
+| `5` to `9`
+| Lower, from 3.5 to 6 times
+| Higher first-phase recall.
+| Workloads where candidate accuracy matters more than the highest compression.
+|===
+
+Higher `nbit` values improve the accuracy of the first phase.
+They also increase the memory and storage that the index uses.
+
+[#training-data-reqs]
+=== Training Data Requirements
+
+When Couchbase {product-name} builds a RaBitQ index, it trains the IVF centroids on a sample of vectors from the collection.
+RaBitQ has no minimum document count of its own.
+It uses the same training minimum as SQ:
+
+* If you do not set the number of centroids, Couchbase {product-name} creates 1 centroid for every 1,000 documents.
+`IVF,RaBitQ` builds if at least 1 document has a valid vector for the index.
+* If you set the number of centroids in the `description`, the number of documents with a valid vector must be at least the number of centroids.
+For example, `IVF256,RaBitQ` needs at least 256 documents with a valid vector.
+* If you set `train_list`, at least `train_list` documents must have a valid vector for the index.
+The `train_list` value must be at least the number of centroids.
+
+A document has a valid vector for the index when it meets both of the following conditions:
+
+* The document matches the `WHERE` clause of the index.
+* The vector field of the document holds a vector with the `dimension` of the index.
+
+If not enough documents have valid vectors, the index build fails.
+These minimums decide only whether training can succeed.
+They do not guarantee good recall.
+
+// TODO(TW): Server 8.5 links to vector-index:vector-index-without-data.adoc here ("unless you create the index without data").
+// That page is not on Capella yet. Add the sentence and link when it is ported.
+
+[#creating]
+== Create a Vector Index with RaBitQ
+
+You can create a Hyperscale Vector index or a Composite Vector index that uses RaBitQ.
+
+* To use the {ui-name}, select *RaBitQ* in the *Quantization* list.
+Then, enter the number of bits in the *nbit* field.
+For more information, see xref:vector-index:hyperscale-vector-index.adoc[] or xref:vector-index:composite-vector-index.adoc[].
+* To use {sqlpp}, set the quantization in the `description` parameter to `RaBitQ`, with an optional `nbit` suffix.
+For more information, see xref:vector-index:hyperscale-vector-index.adoc#algo_settings[Quantization and Centroid Settings].
+
+You can use the `COSINE`, `L2`, or `DOT` similarity metric with RaBitQ.
+
+Before you create the index, make sure that you meet the <<prerequisites>> and the <<training-data-reqs>>.
+
+[#creating-examples]
+=== Examples
+
+.Create a Hyperscale Vector index with RaBitQ
+====
+The following {sqlpp} statement creates a Hyperscale Vector index on a dense vector field with 768 dimensions.
+The index uses RaBitQ with the default of 1 bit for each dimension.
+
+[source,sqlpp]
+----
+CREATE VECTOR INDEX `idx_hotel_desc_rabitq`
+ON `travel-sample`.`inventory`.`hotel`(`description_vector` VECTOR)
+USING GSI
+WITH {
+  "dimension": 768,
+  "description": "IVF,RaBitQ",
+  "similarity": "L2",
+  "persist_full_vector": true
+};
+----
+====
+
+.Create a Composite Vector index with RaBitQ
+====
+The following {sqlpp} statement creates a Composite Vector index.
+The index combines a scalar filter field, `city`, with a vector field.
+It uses RaBitQ with 4 bits for each dimension.
+
+[source,sqlpp]
+----
+CREATE INDEX `idx_hotel_city_vector_rabitq`
+ON `travel-sample`.`inventory`.`hotel`(`city`, `description_vector` VECTOR)
+USING GSI
+WITH {
+  "dimension": 768,
+  "description": "IVF,RaBitQ4",
+  "similarity": "L2",
+  "persist_full_vector": true
+};
+----
+====
+
+// TODO(TW): Server 8.5 uses CREATE VECTOR INDEX for the Composite Vector example.
+// composite-vector-index.adoc uses CREATE INDEX for Composite Vector indexes. Confirm with Dev and fix the 8.5 page if needed.
+// The travel-sample hotel documents have no description_vector field. Confirm whether to keep these examples or use the color sample data.
+
+[#migrating]
+== Migrate an Existing Index to RaBitQ
+
+You cannot change the quantization of an existing vector index.
+You set the quantization method, similarity metric, and `nbit` value when you create the index.
+`ALTER INDEX` cannot change them.
+
+To move an existing index to RaBitQ without application downtime, create a new index and then swap it in:
+
+. Create a RaBitQ index with a temporary name:
++
+[source,sqlpp]
+----
+CREATE VECTOR INDEX `idx_items_vector_rabitq`
+ON `catalog`.`products`.`items`(`embedding` VECTOR)
+USING GSI
+WITH {
+  "dimension": 768,
+  "description": "IVF,RaBitQ",
+  "similarity": "L2",
+  "persist_full_vector": true
+};
+----
+
+. Check the build status of the new index:
++
+[source,sqlpp]
+----
+SELECT name, state
+FROM system:indexes
+WHERE name = "idx_items_vector_rabitq";
+----
++
+Wait until `state` returns `"online"`.
++
+// TODO(TW): Server 8.5 also selects a progress field here. system:indexes has no progress field in the Capella docs. Confirm with Dev.
+// Also confirm whether the Vector Indexes page in the Capella UI shows the build status, and add that option if it does.
+
+. Switch query traffic to the new index.
+If your queries use an index hint (`USE INDEX`), update them to name the new index.
+Otherwise, the {sqlpp} query optimizer can choose the new index.
+
+. After traffic moves to the new index, drop the old index:
++
+[source,sqlpp]
+----
+DROP INDEX `idx_items_vector_legacy` ON `catalog`.`products`.`items`;
+----
+
+[#rescoring]
+== Rescoring and Full Vector Retention
+
+RaBitQ searches in 2 phases:
+
+. *Coarse search*: The index uses bitwise distance to find candidate vectors in the quantized index.
+. *Rescoring*: The index reranks the candidates against the original full-precision vectors.
+It uses the distance metric from your query, such as `COSINE` or `L2`.
+
+At low `nbit` values, the first phase alone can give lower recall than an FP32 search.
+For production workloads, keep the full-precision vectors so that the index can rescore the candidates.
+
+The `persist_full_vector` parameter in the `WITH` clause controls whether Couchbase {product-name} stores the full-precision vectors with the index.
+In the {ui-name}, the *Persist Full Vector* option sets this parameter.
+
+[cols="1,1,3",options="header"]
+|===
+| Setting | Default | Behavior
+
+| `persist_full_vector: true`
+| Yes
+| Keeps the original FP32 vectors on disk with the quantized index.
+Your queries rescore the candidates automatically, which recovers high recall.
+You keep the memory and speed benefits of binary quantization.
+
+| `persist_full_vector: false`
+| No
+| Stores only the binary-quantized vectors.
+This setting uses the least disk space but turns off rescoring.
+Queries rank candidates by bitwise distance only, which can lower recall.
+|===
+
+When `persist_full_vector` is `true`, Couchbase {product-name} reranks candidates when your query uses a vector distance function, such as `APPROX_VECTOR_DISTANCE`.
+Rescoring gives accuracy close to FP32 and keeps the memory and latency benefits of binary quantization.
+
+Keeping the full-precision vectors uses more storage than quantized vectors alone.
+Rescoring also adds a small overhead to each query.
+
+For more information about reranking, see xref:vector-index:hyperscale-reranking.adoc[].
