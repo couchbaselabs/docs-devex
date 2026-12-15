@@ -64,7 +64,7 @@ Before you begin, make sure you have the following:
 You need your Couchbase Capella account credentials and organization ID.
 ** Your own LLM provider: 
 You need the model ID, and credentials if your provider needs them.
-A Full Administrator must also add the provider's URL to the cluster's access list.
+A user with the xref:learn:security/roles.adoc#full-admin[Full Admin] role must also add the provider's URL to the cluster's access list.
 For more information, see <<configure-llm-provider>>.
 
 [[configure-llm-provider]]
@@ -84,12 +84,13 @@ For more information, see <<natural-config>>.
 
 To use Capella iQ, set the {natural_cred}[natural_cred] and {natural_orgid}[natural_orgid] request-level parameters.
 
-For example, the following cbq shell commands set up Capella iQ:
+For example, the following cbq shell commands set up Capella iQ.
+Replace `<USERNAME>` with your Capella username, and `<ORGID>` with your Capella organization ID.
 
 [source,sqlpp]
 ----
-\set -natural_cred <USERNAME>;  // Replace <USERNAME> with your Capella username.
-\set -natural_orgid <ORGID>;    // Replace <ORGID> with your Capella organization ID.
+\set -natural_cred <USERNAME>;
+\set -natural_orgid <ORGID>;
 ----
 
 When prompted, enter your Capella password.
@@ -288,12 +289,13 @@ To pause and resume a conversation:
 
 . Save the chat session with xref:n1ql:n1ql-language-reference/pause-chat.adoc[`PAUSE CHAT`].
 The Query Service saves the chat session in the `QUERY_METADATA` bucket and removes it from memory.
-Do not drop this bucket or change its documents, or you lose your paused chat sessions.
 . Within 7 days, load the chat session back into memory with xref:n1ql:n1ql-language-reference/resume-chat.adoc[`RESUME CHAT`].
 You can resume the chat session on any query node.
 After 7 days, the Query Service deletes the paused chat session, and you cannot resume it.
 For more information, see xref:n1ql:n1ql-language-reference/pause-chat.adoc#usage[PAUSE CHAT].
 . Continue the conversation with `USING AI` statements.
+
+WARNING: Do not drop the `QUERY_METADATA` bucket or change its documents, or you lose your paused chat sessions.
 
 When you pause a chat session, the Query Service can summarize the conversation before it saves it.
 A summary uses less storage and memory, and gives the LLM a shorter context.
