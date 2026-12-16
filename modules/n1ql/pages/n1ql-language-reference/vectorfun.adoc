@@ -2,7 +2,6 @@
 :description: Vector functions enable you to work with vector values.
 :stem: asciimath
 :page-topic-type: reference
-:page-status: Couchbase Server 8.0
 :page-partial:
 :example-caption!:
 :keywords: similarity
@@ -51,13 +50,12 @@ To select a Hyperscale Vector index or Composite Vector index for the query, the
 COSINE;; xref:vector-index:vectors-and-indexes-overview.adoc#cosine[Cosine Similarity]
 DOT;; xref:vector-index:vectors-and-indexes-overview.adoc#dot[Dot Product]
 L2;;
-EUCLIDEAN;; xref:vector-index:vectors-and-indexes-overview.adoc#euclidean[Euclidean Distance]  
+EUCLIDEAN;; xref:vector-index:vectors-and-indexes-overview.adoc#euclidean[Euclidean Distance]
 L2_SQUARED;;
 EUCLIDEAN_SQUARED;; xref:vector-index:vectors-and-indexes-overview.adoc#euclidean-squared[Euclidean Squared Distance]
 
 nprobes:: [Optional] An integer representing the number of centroids to probe for matching vectors.
-If the Query Service selects a Hyperscale Vector index or Composite Vector index for the query, this option defaults to the `scan_nprobes` setting that you used when you created the index.
-If an invalid value is provided, defaults to `1`.
+If you do not include this argument, or you set it to an integer less than 1, and if the Query Service selects a Hyperscale Vector index or Composite Vector index for the query, then this option defaults to the `scan_nprobes` setting that you used when you created the index, which defaults to `1`.
 
 rerank:: [Optional; can only be used when `nprobes` is specified]
 A Boolean.
@@ -82,7 +80,7 @@ To try the examples in this section, you must do the following:
 
 . Create a Composite Vector index in the `rbg` collection on the field named `colorvect_l2`, as described in xref:n1ql:n1ql-language-reference/createindex.adoc#ex-create-rgb-idx[CREATE INDEX Example 6].
 
-. Create a Hyperscale Vector index in the `rbg` collection on the field named `embedding-vector-dot`, as described in xref:n1ql:n1ql-language-reference/createvectorindex.adoc#ex-create-rgb-idx[CREATE VECTOR INDEX Example 1].
+. Create a Hyperscale Vector index in the `rbg` collection on the field named `embedding_vector_dot`, as described in xref:n1ql:n1ql-language-reference/createvectorindex.adoc#ex-create-rgb-idx[CREATE VECTOR INDEX Example 1].
 
 [#approx_vector_distance_ex_simple]
 .APPROX_VECTOR_DISTANCE() Example 1
@@ -151,7 +149,7 @@ This example finds the colors from the `rgb` collection that are similar to gray
 include::vector-index:example$gsi-vector-idx-examples.sqlpp[tag=query-rgb-idx]
 ----
 
-The top result is the entry for gray. 
+The top result is the entry for gray.
 The other results are all shades of gray:
 
 .Results
@@ -288,7 +286,7 @@ For more information and examples, see xref:vector-index:hyperscale-reranking.ad
 ====
 
 [[decode_vector,DECODE_VECTOR()]]
-== DECODE_VECTOR(`vector` [,{nbsp}``byte_order``])
+== DECODE_VECTOR(`vector` [,{nbsp}``byte_order`` [,{nbsp}``sparse``]])
 
 This function has an alias <<aliases,VECTOR_DECODE()>>.
 
@@ -299,20 +297,24 @@ Reverses the encoding done by the <<encode_vector>> function.
 === Arguments
 
 vector:: String, or any {sqlpp} expression that evaluates to a string, representing the base64 encoding of a vector value.
+If the `"sparse"` argument is present, the string must represent the base64 encoding of a sparse-term weight array.
 
 byte_order:: [Optional] A boolean which determines the byte order of the vector value.
 If `true`, it's big-endian.
 If `false`, it's little-endian.
 The default is `false`.
 
+sparse:: [Optional] A string with the value `"sparse"`.
+If present, the `vector` argument must be a base64 encoded sparse term-weight array.
+
 === Return Value
 
-An array of floating point numbers.
+An array of floating point numbers, or a sparse term-weight array, in which the first item is an array of integers representing token IDs, and the second item is an array of floating point numbers representing the corresponding term weights.
 
-=== Example
+=== Examples
 
 [#decode_vector_ex]
-.DECODE_VECTOR() Example
+.DECODE_VECTOR() Example 1
 ====
 The following query decodes the base64 encoding of a vector value using two different byte orders.
 
@@ -345,8 +347,50 @@ SELECT DECODE_VECTOR("AACAPwAAAEAAAEBAAACAQA==") AS little_endian,
 ----
 ====
 
+[#decode_vector_ex_sparse]
+.DECODE_VECTOR() Example 2
+====
+The following query decodes the base64 encoding of a sparse term-weight array using 2 different byte orders.
+
+.Query
+[source,sqlpp]
+----
+SELECT DECODE_VECTOR("AQAAAAIAAAAAAEBAAACAQA==", false, "sparse") AS little_endian,
+       DECODE_VECTOR("AAAAAQAAAAJAQAAAQIAAAA==", true, "sparse") AS big_endian;
+----
+
+.Results
+[source,json]
+----
+[
+  {
+    "little_endian": [
+      [
+        1,
+        2
+      ],
+      [
+        3,
+        4
+      ]
+    ],
+    "big_endian": [
+      [
+        1,
+        2
+      ],
+      [
+        3,
+        4
+      ]
+    ]
+  }
+]
+----
+====
+
 [[encode_vector,ENCODE_VECTOR()]]
-== ENCODE_VECTOR(`vector` [,{nbsp}``byte_order``])
+== ENCODE_VECTOR(`vector` [,{nbsp}``byte_order`` [,{nbsp}``sparse``]])
 
 This function has an alias <<aliases,VECTOR_ENCODE()>>.
 
@@ -357,20 +401,24 @@ Returns the https://en.wikipedia.org/wiki/Base64[base64] encoding of a vector va
 === Arguments
 
 vector:: An array of floating point numbers, or any {sqlpp} expression that evaluates to an array of floating point numbers.
+If the `"sparse"` argument is present, this must be a sparse-term weight array, or any {sqlpp} expression that evaluates to a sparse term-weight array.
 
 byte_order:: [Optional] A boolean which determines the byte order of the vector value.
 If `true`, it's big-endian.
 If `false`, it's little-endian.
 The default is `false`.
 
+sparse:: [Optional] A string with the value `"sparse"`.
+If present, the `vector` argument must resolve to a sparse term-weight array, in which the first item is an array of integers representing token IDs, and the second item is an array of floating point numbers representing the corresponding term weights.
+
 === Return Value
 
 A string representing the base64 encoding of the input expression.
 
-=== Example
+=== Examples
 
 [#encode_vector_ex]
-.ENCODE_VECTOR() Example
+.ENCODE_VECTOR() Example 1
 ====
 The following query encodes an array of floating point numbers using two different byte orders.
 
@@ -388,6 +436,30 @@ SELECT ENCODE_VECTOR([1, 2, 3, 4]) AS little_endian,
   {
     "little_endian": "AACAPwAAAEAAAEBAAACAQA==",
     "big_endian": "P4AAAEAAAABAQAAAQIAAAA=="
+  }
+]
+----
+====
+
+[#encode_vector_ex_sparse]
+.ENCODE_VECTOR() Example 2
+====
+The following query encodes a sparse term-weight array using 2 different byte orders.
+
+.Query
+[source,sqlpp]
+----
+SELECT ENCODE_VECTOR([[1, 2], [3, 4]], false, "sparse") AS little_endian,
+       ENCODE_VECTOR([[1, 2], [3, 4]], true, "sparse") AS big_endian;
+----
+
+.Results
+[source,json]
+----
+[
+  {
+    "little_endian": "AQAAAAIAAAAAAEBAAACAQA==",
+    "big_endian": "AAAAAQAAAAJAQAAAQIAAAA=="
   }
 ]
 ----
@@ -535,6 +607,666 @@ SELECT NORMALIZE_VECTOR([1, 2, 3, 4]) AS normalized;
 ----
 ====
 
+[[reciprocal_fusion,RECIPROCAL_FUSION()]]
+== RECIPROCAL_FUSION(`options`, `input1` [, `input2`, ..., `input16`])
+
+[.status]#Couchbase Server 8.5#
+
+=== Description
+
+Combines and re-ranks results from multiple search methods into a single ranked list.
+
+You can use this function to perform hybrid search and ranking fusion directly in {sqlpp} by combining results from vector searches and full-text searches.
+The function processes all input arguments in parallel and automatically removes duplicate documents before merging.
+
+The function supports the following ranking fusion methods:
+
+* Reciprocal Rank Fusion (RRF)
+* Relative Score Fusion (RSF)
+* Score-based methods such as SUM, AVG, MIN, MAX, and MEDIAN
+
+You can also configure how the function normalizes, weighs, and aggregates scores to produce the final ranked list.
+
+// TODO(TW): Restore this link when the Search score fusion docs are available in Capella (DOC-13943, DOC-13793).
+// For more information about Reciprocal Rank Fusion (RRF) and Relative Score Fusion (RSF), see xref:search:score-fusion/about-score-fusion.adoc[] in the Search Service documentation.
+
+=== Arguments
+
+options:: [Required] A JSON object specifying options for the function.
++
+To use default settings for all fields, pass an empty JSON object `{}`.
+For a list of available options, see <<options>>.
+
+input1, ... , input16:: [Required] Search results to be fused.
++
+Typically, each is an array of documents from a subquery or CTE/LET variable.
+You must provide at least 1 input, and you can provide up to 16 inputs.
+
+==== Options
+
+[options="header", cols="1a,3a,1a"]
+|===
+| Name | Description | Schema
+
+| **fusion** +
+__optional__
+| The method used to combine the result sets.
+The only supported value is `"unionall"`.
+
+*Default*: `"unionall"`.
+
+| String
+
+| **scorer** +
+__optional__
+
+| The ranking or fusion algorithm to use.
+
+Specify one of the following values:
+
+* `"RRF"`: Reciprocal Rank Fusion
+* `"RSF"`: Relative Score Fusion
+* `"SUM"`: Sum of scores
+* `"AVG"`: Average of scores
+* `"MIN"`: Minimum score
+* `"MAX"`: Maximum score
+* `"MEDIAN"`: Median score
+
+*Default*: `"RRF"`
+| String
+
+| **score** +
+__optional__
+
+| Determines whether to return the individual input scores alongside the final fused score.
+
+If `true`, returns both the final fused score and the individual scores.
+
+If `false`, returns only the final fused score.
+
+*Default*: `false`
+| Boolean
+
+| **limit** +
+__optional__
+
+| A positive integer that limits the number of documents returned in the final result set.
+| Number
+
+
+| **args** +
+__optional__
+
+| An array of JSON objects, each of which specifies additional options for an individual input.
+
+| <<args>> array
+|===
+
+==== Args
+
+[options="header", cols="1a,3a,1a"]
+|===
+| Name | Description | Schema
+
+| **aggregator** +
+__optional__
+| The method to remove duplicate documents within the same input.
+
+Specify one of the following values:
+
+* `"SUM"`
+* `"MIN"`
+* `"MAX"`
+* `"AVG"`
+* `"MEDIAN"`
+
+For example, if you use `"SUM"`, the function adds the scores of duplicate documents, and then uses this score to calculate the final rank.
+
+*Default*: `"SUM"`
+| String
+
+| **normalization** +
+__optional__
+
+| The technique to scale or normalize search scores.
+
+Specify one of the following values:
+
+* `"none"`: Applies no normalization.
+* `"sigmoid"`: Applies a sigmoid function to scale scores.
+* `"minMaxScaler"`: Scales scores to a specified range (for example, 0 to 1).
+
+*Default*: `"none"`
+| String
+
+| **pathId** +
+__optional__
+
+| The JSON path to the field that contains the document identifier.
+The function uses this value to identify matching documents within the same input and across different inputs.
+
+You can specify nested fields using dot notation (for example, `"meta.id"`).
+
+*Default*: `"id"` (the top-level field)
+| String
+
+| **pathScore** +
+__optional__
+
+| The JSON path to the field used for ranking, such as a score or distance field.
+
+*Default*: `"score"`
+| String
+
+| **weight** +
+__optional__
+
+| The multiplier to apply to the document's original search score.
+Use this value to increase or decrease the relative importance of specific inputs in the final ranking.
+
+*Default*: `1`
+| Number
+
+| **penalty** +
+__optional__
+
+| The constant `k` used in Reciprocal Rank Fusion (RRF) calculation.
+
+*Default*: `60`
+| Number
+
+| **isScore** +
+__optional__
+
+| Determines whether to evaluate the `pathScore` value as a score or distance.
+
+If `true`, treats the value as a score.
+
+If `false`, treats the value as a distance.
+The function then calculates the final score based on the `normalization` setting.
+
+* If `normalization` is `"none"`: Calculates the score as `1 - (distance / max_distance)`.
+* If `normalization` is set to any other method (for example, `"minMaxScaler"`): Normalizes the distance using the specified method, and then calculates the score as `1 - normalized_distance`.
+
+*Default*: `false`
+| Boolean
+|===
+
+=== How it Works
+
+The function performs various steps to combine and rank the search results:
+
+Deduplication::
+If a same document appears multiple times within a single input, the function resolves it into a single entry.
+It identifies duplicate documents using the `pathId` field, and then combines their scores using the specified `aggregator` method.
+
+Normalization (Optional)::
+Different search methods use different scoring scales.
+To make them comparable, the function applies the specified `normalization` method to scale all scores to a standard range (for example, `0` to `1`).
++
+By default, the function treats the value at `pathScore` as a distance metric.
+If you want to treat the value as a score instead, set `isScore` to `true`.
+
+Weighting (Optional)::
+To prioritize certain search methods over others, the function applies a multiplier (`weight`) to the scores of specific inputs.
+For example, if you want to give more importance to vector search results, you can assign a higher weight to the corresponding vector search input.
+
+Reranking / Fusion::
+Finally, the function combines all processed inputs into a single ranked list using the algorithm specified in `scorer`.
+
+=== Return Value
+
+Returns an array of objects, where documents are sorted by their calculated rank.
+
+If `score` is set to `true`, each returned object contains the final fused score and the individual scores from each input.
+
+=== Examples
+
+[#reciprocal_fusion_ex_default]
+.RECIPROCAL_FUSION() Example 1
+====
+Using default settings.
+
+.Query
+[source,sqlpp]
+----
+WITH vector_results AS (
+  [
+    { "id": "doc1", "score": 0.95 },
+    { "id": "doc2", "score": 0.87 },
+    { "id": "doc3", "score": 0.81 }
+  ]
+),
+text_results AS (
+  [
+    { "id": "doc1", "score": 0.80 },
+    { "id": "doc2", "score": 0.72 },
+    { "id": "doc4", "score": 0.65 }
+  ]
+)
+SELECT RECIPROCAL_FUSION({}, vector_results, text_results) AS fused_results;
+----
+
+.Results
+[source,json]
+----
+[{
+    "fused_results": [{
+            "id": "doc1"
+        },
+        {
+            "id": "doc2"
+        },
+        {
+            "id": "doc3"
+        },
+        {
+            "id": "doc4"
+        }
+    ]
+}]
+----
+====
+
+[#reciprocal_fusion_ex_rsf]
+.RECIPROCAL_FUSION() Example 2
+====
+Using RSF without normalization.
+
+.Query
+[source,sqlpp]
+----
+WITH vector_results AS (
+  [
+    { "id": "doc1", "score": 0.95 },
+    { "id": "doc2", "score": 0.87 },
+    { "id": "doc3", "score": 0.81 }
+  ]
+),
+text_results AS (
+  [
+    { "id": "doc1", "score": 0.80 },
+    { "id": "doc2", "score": 0.72 },
+    { "id": "doc4", "score": 0.65 }
+  ]
+)
+SELECT RECIPROCAL_FUSION(
+    {
+    "fusion": "unionall",
+    "scorer": "RSF",
+    "score": true,
+    "limit": 4,
+    "args": [
+        { "aggregator":"sum",
+          "normalization":"none",
+          "weight":1.0, "penalty":60,
+          "pathId":"id",
+          "pathScore":"score",
+          "isScore":true
+        },
+        { "aggregator":"sum",
+          "normalization":"none",
+          "weight":1.0,
+          "penalty":60,
+          "pathId":"id",
+          "pathScore":"score",
+          "isScore":true
+        }
+    ]
+  }, vector_results, text_results) AS fused_results;
+----
+
+.Results
+[source,json]
+----
+[{
+    "fused_results": [{
+            "id": "doc1",
+            "score": 1.75,
+            "score_0": 0.95,
+            "score_1": 0.8
+        },
+        {
+            "id": "doc2",
+            "score": 1.5899999999999999,
+            "score_0": 0.87,
+            "score_1": 0.72
+        },
+        {
+            "id": "doc3",
+            "score": 0.81,
+            "score_0": 0.81
+        },
+        {
+            "id": "doc4",
+            "score": 0.65,
+            "score_1": 0.65
+        }
+    ]
+}]
+----
+====
+
+[#rrf]
+.RECIPROCAL_FUSION() Example 3
+====
+Using RRF with normalization and weights.
+
+.Query
+[source,sqlpp]
+----
+WITH vector_results AS ([
+  { "id": "doc1", "score": 0.95 },
+  { "id": "doc2", "score": 0.87 },
+  { "id": "doc3", "score": 0.81 }
+]),
+text_results AS ([
+  { "id": "doc1", "score": 0.80 },
+  { "id": "doc2", "score": 0.72 },
+  { "id": "doc4", "score": 0.65 }
+])
+SELECT RECIPROCAL_FUSION(
+  {
+    "fusion": "unionall",
+    "scorer": "RRF",
+    "score": true,
+    "limit": 4,
+    "args": [
+        { "aggregator":"sum",
+          "normalization":"minMaxScaler",
+          "weight": 2.0,
+          "penalty": 60,
+          "pathId":"id",
+          "pathScore":"score",
+          "isScore": true
+        },
+        { "aggregator":"sum",
+          "normalization":"minMaxScaler",
+          "weight": 1.0,
+          "penalty": 60,
+          "pathId":"id",
+          "pathScore":"score",
+          "isScore": true
+        }
+    ]
+  },
+  vector_results,
+  text_results
+) AS fused_results;
+----
+
+.Results
+[source,json]
+----
+[{
+    "fused_results": [{
+            "id": "doc1",
+            "score": 0.05,
+            "score_0": 0.03333333333333333,
+            "score_1": 0.016666666666666666
+        },
+        {
+            "id": "doc2",
+            "score": 0.04918032786885246,
+            "score_0": 0.03278688524590164,
+            "score_1": 0.01639344262295082
+        },
+        {
+            "id": "doc3",
+            "score": 0.03225806451612903,
+            "score_0": 0.03225806451612903
+        },
+        {
+            "id": "doc4",
+            "score": 0.016129032258064516,
+            "score_1": 0.016129032258064516
+        }
+    ]
+}]
+----
+====
+
+[#reciprocal_fusion_ex_distance]
+.RECIPROCAL_FUSION() Example 4
+====
+Using distance metrics instead of scores.
+
+.Query
+[source,sqlpp]
+----
+WITH vector_results AS ([
+  { "id": "doc1", "distance": 0.10 },
+  { "id": "doc2", "distance": 0.15 },
+  { "id": "doc3", "distance": 0.30 }
+]),
+text_results AS ([
+  { "id": "doc1", "distance": 0.05 },
+  { "id": "doc4", "distance": 0.20 },
+  { "id": "doc2", "distance": 0.12 }
+])
+SELECT RECIPROCAL_FUSION(
+  {
+    "fusion": "unionall",
+    "scorer": "RSF",
+    "score": true,
+    "limit": 5,
+    "args": [
+        { "aggregator":"sum",
+          "normalization":"minMaxScaler",
+          "weight":1.0,
+          "penalty":60,
+          "pathId":"id",
+          "pathScore":"distance"
+        },
+        { "aggregator":"sum",
+          "normalization":"minMaxScaler",
+          "weight":1.0,
+          "penalty":60,
+          "pathId":"id",
+          "pathScore":"distance"
+        }
+    ]
+  },
+  vector_results,
+  text_results
+) AS fused_results;
+----
+
+.Results
+[source,json]
+----
+[{
+    "fused_results": [{
+            "id": "doc1",
+            "score": 2,
+            "score_0": 1,
+            "score_1": 1
+        },
+        {
+            "id": "doc2",
+            "score": 1.2833333333333332,
+            "score_0": 0.75,
+            "score_1": 0.5333333333333333
+        },
+        {
+            "id": "doc4",
+            "score": 0,
+            "score_1": 0
+        },
+        {
+            "id": "doc3",
+            "score": 0,
+            "score_0": 0
+        }
+    ]
+}]
+----
+
+In this example, the query omits the `isScore` parameter.
+By default, `isScore` is set to `false` and the function treats the `pathScore` value as a distance metric.
+====
+
+For more information and examples using the vector sample data, see xref:vector-index:hybrid-vector-queries.adoc[].
+
+[[sparse_vector_distance,SPARSE_VECTOR_DISTANCE()]]
+== SPARSE_VECTOR_DISTANCE(`vec`, `queryvec` [,{nbsp}``nprobes`` [,{nbsp}``topNScan`` [,{nbsp}``topNTerms``]]])
+
+[.status]#Couchbase Server 8.5#
+
+This function has an alias <<aliases,SPARSE_DISTANCE()>>.
+
+=== Description
+
+Finds the distance between a provided array of sparse term-weight pairs, and the content of a specified field that contains sparse term-weight pairs.
+
+This function works best with a sparse Hyperscale Vector index or a sparse Composite Vector index.
+If a query contains this function, and the cluster has a Hyperscale Vector index or a Composite Vector index with a sparse vector index key which is the same as the sparse vector field referenced by the function, then the Query optimizer selects that Hyperscale Vector index or Composite Vector index for use with the query containing this function.
+
+This function always uses xref:vector-index:vectors-and-indexes-overview.adoc#dot[Dot Product] as the distance metric comparing the sparse term-weight pairs.
+
+=== Arguments
+
+vec:: The name of a field that contains sparse term-weight pairs.
+The field must contain a sparse term-weight array, or a string representing a base64 encoded sparse term-weight array, in which the first item is an array of integers representing token IDs, and the second item is an array of floating point numbers representing the corresponding term weights.
+
+queryvec:: A sparse term-weight array, or a string representing a base64 encoded sparse term-weight array, in which the first item is an array of integers representing token IDs, and the second item is an array of floating point numbers representing the corresponding term weights.
+This represents the sparse term-weights to search for in the vector field.
+
+nprobes:: [Optional] An integer representing the number of centroids to probe for matching vectors.
+If you do not include this argument, or you set it to an integer less than 1, and if the Query Service selects a Hyperscale Vector index or Composite Vector index for the query, then this option defaults to the `scan_nprobes` setting that you used when you created the index, which defaults to `1`.
+
+topNScan:: [Optional; can only be used when `nprobes` is specified]
+This option only applies if using a Hyperscale Vector index.
+A positive integer representing the number of records to scan.
+The default is `0`, meaning the function uses the indexer default.
+
+topNTerms:: [Optional; can only be used when `nprobes` and `topNScan` are specified]
+This option applies to both Hyperscale and Composite Vector Indexes.
+Caps how many query terms the index scores for with this query.
+The specified number of query terms with the largest absolute weight are kept.
+It lowers the cost of a scan; it does not change the 
+terms that are stored.
++
+Must be a non-negative integer.
+To turn off query pruning for a single query, pass a value larger than the number of terms in the query vector.
+If omitted or set to `0`, the function defaults to the indexer setting.
+
+=== Return Value
+
+Returns a negative numeric value representing the vector distance.
+
+=== Examples
+
+To try the examples in this section, you must do the following:
+
+. Download the example file xref:vector-index:attachment$rgb-sparse.json[rgb-sparse.json], and import the data into a collection called `pass:c[`color-vector-sample`.color.`rgb-sparse`]`.
+
+. Download the example file xref:vector-index:attachment$vocabulary.json[vocabulary.json], and import the data into a collection called `pass:c[`color-vector-sample`.color.vocabulary]`.
+
+. Create a sparse Hyperscale Vector index in the `rbg-sparse` collection on the field named `sparse_vectors`, as described in xref:n1ql:n1ql-language-reference/createvectorindex.adoc#ex-create-sparse-idx[CREATE VECTOR INDEX Example 5].
+
+[#sparse_vector_distance_ex_simple]
+.SPARSE_VECTOR_DISTANCE() Example 1
+====
+The following query finds the vector distance between sets of sparse term-weight pairs.
+
+.Query
+[source,sqlpp]
+----
+WITH data AS ([
+  {"vector": [[1, 2], [3, 4]], "similarity": "identical"},
+  {"vector": [[1, 2], [3, 5]], "similarity": "close"},
+  {"vector": [[1, 2, 6], [7, 8, 9]], "similarity": "distant"}
+])
+SELECT
+  similarity,
+  SPARSE_VECTOR_DISTANCE(vector, [[1], [3]]) AS one_term,
+  SPARSE_VECTOR_DISTANCE(vector, [[1, 2], [3, 4]]) AS two_terms
+FROM data;
+----
+
+The results show how the distance changes as the similarity decreases.
+
+.Results
+[source,json]
+----
+[
+  {
+    "similarity": "identical",
+    "one_term": -9,
+    "two_terms": -25
+  },
+  {
+    "similarity": "close",
+    "one_term": -9,
+    "two_terms": -29
+  },
+  {
+    "similarity": "distant",
+    "one_term": -21,
+    "two_terms": -53
+  }
+]
+----
+====
+
+[#sparse_vector_distance_ex_single]
+.SPARSE_VECTOR_DISTANCE() Example 2
+====
+The following query finds colors from the `rgb-sparse` collection whose titles or descriptions contain exact or near-exact matches for the term `brown`.
+
+.Query
+[source,sqlpp]
+----
+include::vector-index:example$hyperscale-idx-examples.sqlpp[tag=sparse-query-single]
+----
+
+. The `vocabulary` collection associates a unique sequential integer with each of the terms used to generate the sparse term-weight pairs.
+The first subquery finds the integer associated with the query term. @/vocabulary/
+
+. The second element in the array assigns a weight to the query term. @/1.0/
+
+. The `sparse_vector` field in the `rgb-sparse` collection contains sparse term-weight pairs based on the color names and descriptions. @/rgb-sparse/
+
+The query returns 6 colors where the sparse term-weight pairs associated with the color name and description match via dot-product overlap with the query term and weight.
+
+.Results
+[source,json]
+----
+include::vector-index:example$hyperscale-idx-data.json[tag=sparse-query-single]
+----
+====
+
+
+[#sparse_vector_distance_ex_multiple]
+.SPARSE_VECTOR_DISTANCE() Example 3
+====
+The following query finds colors from the `rgb-sparse` collection whose titles or descriptions contain exact or near-exact matches for the terms `light`, `sea`, and `green`.
+
+.Query
+[source,sqlpp]
+----
+include::vector-index:example$hyperscale-idx-examples.sqlpp[tag=sparse-query-multiple]
+----
+
+. The ARRAY constructor uses a subquery to find the integer associated with each of the query terms in turn. @/vocabulary/
+
+. The ARRAY_FLATTEN function flattens the results to generate the first element in the query term-weights array.
+This 2-step process ensures that the query terms are preserved in the correct order. @/ARRAY_FLATTEN/
+
+. The second element in the array assigns the same weight to each of the query terms. @/1.0/
+
+. The `sparse_vector` field in the `rgb-sparse` collection contains sparse term-weight pairs based on the color names and descriptions. @/rgb-sparse/
+
+The query returns 10 colors where the sparse term-weight pairs associated with the color name and description match via dot-product overlap with the query terms and weights.
+
+.Results
+[source,json]
+----
+include::vector-index:example$hyperscale-idx-data.json[tag=sparse-query-multiple]
+----
+====
+
 [[vector_distance,VECTOR_DISTANCE()]]
 == VECTOR_DISTANCE(`vec`, `queryvec`, `metric`)
 
@@ -563,7 +1295,7 @@ metric:: A string representing the distance metric to use when comparing the vec
 COSINE;; xref:vector-index:vectors-and-indexes-overview.adoc#cosine[Cosine Similarity]
 DOT;; xref:vector-index:vectors-and-indexes-overview.adoc#dot[Dot Product]
 L2;;
-EUCLIDEAN;; xref:vector-index:vectors-and-indexes-overview.adoc#euclidean[Euclidean Distance]  
+EUCLIDEAN;; xref:vector-index:vectors-and-indexes-overview.adoc#euclidean[Euclidean Distance]
 L2_SQUARED;;
 EUCLIDEAN_SQUARED;; xref:vector-index:vectors-and-indexes-overview.adoc#euclidean-squared[Euclidean Squared Distance]
 
@@ -667,6 +1399,7 @@ Some vector functions have aliases.
 * `ANN_DISTANCE()` is an alias for <<approx_vector_distance>>.
 * `KNN_DISTANCE()` is an alias for <<vector_distance>>.
 * `NORMALISE_VECTOR()` is an alias for <<normalize_vector>>.
+* `SPARSE_VECTOR()` is an alias for <<sparse_vector_distance>>.
 * `VECTOR_DECODE()` is an alias for <<decode_vector>>.
 * `VECTOR_ENCODE()` is an alias for <<encode_vector>>.
 * `VECTOR_NORMALISE()` is an alias for <<normalize_vector>>.

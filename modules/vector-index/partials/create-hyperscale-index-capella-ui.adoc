@@ -1,5 +1,3 @@
-== Create a Hyperscale Vector Index with the Capella UI
-
 To create a Hyperscale Vector index with the Capella UI: 
 
 . On the *Operational Clusters* page, select the operational cluster where you want to create a Hyperscale Vector index.
@@ -17,7 +15,21 @@ You cannot have 2 indexes with the same name inside the same bucket and scope.
 ====
 . In the *Bucket*, *Scope*, and *Collection* lists, select the bucket, scope, and collection where you have documents that contain a vector field.
 
-. Under *Vector Field*, in the *Select Field* list, select the vector field to use in your Hyperscale Vector index.
+. [[field-type]]Under *Vector Field*, in the *Field Type* list, select the type of vector field:
++
+* *Dense*: The vector field contains dense embeddings.
+* *Sparse*: The vector field contains sparse term-weight pairs.
++
+For more information, see xref:vector-index:vectors-and-indexes-overview.adoc#dense-and-sparse-vector-indexes[Dense and Sparse Vector Indexes].
++
+NOTE: The *Field Type* list appears only if your operational cluster runs Couchbase Server 8.5 or later.
+On earlier versions, Capella creates a dense vector index.
+
+. In the *Select Field* list, select the vector field to use in your Hyperscale Vector index.
++
+The list shows only the fields that match your *Field Type*.
+For a sparse vector index, the field must contain an array with 2 items: an array of token IDs and an array of term weights.
+Each index supports only 1 vector field.
 
 . [[filter-fields]](Optional) To add a field to use as a filter on the data included in your Hyperscale Vector index, click btn:[+ Add Filter Field].
 
@@ -38,17 +50,19 @@ For example, you could filter your index so that only documents with `supplier =
 
 . Under *Index Configuration*, choose options to configure additional settings for your Hyperscale Vector index: 
 
-.. In the *Similarity Metric* list, select the similarity metric that you want to use for comparing vectors in your index.
+.. (Dense vector indexes only) In the *Similarity Metric* list, select the similarity metric that you want to use for comparing vectors in your index.
 For the best accuracy, use the same similarity that you plan to use to query your data.
++
+For a sparse vector index, Capella sets the similarity metric to Dot Product, and you cannot change it.
 +
 For more information about vector similarity measures, see xref:vector-index:vectors-and-indexes-overview.adoc#vector_similarity[Vector Similarity].
 
-.. In the *Quantization* list, select the type of quantization to use for simplifying the vectors stored in your index.
+.. (Dense vector indexes only) In the *Quantization* list, select the type of quantization to use for simplifying the vectors stored in your index.
 +
 For more information about quantization, see xref:vector-index:vectors-and-indexes-overview.adoc#quantization[Quantization].
 For more information about how to choose quantization on your index, see xref:vector-index:vectors-and-indexes-overview.adoc#choosing-a-quantization-method[Choosing a Quantization Method] and xref:vector-index:vector-index-best-practices.adoc#quantization[Tuning Index Creation - Quantization].
 
-.. [[dimensions]] In the *Dimensions* field, enter the exact dimension of the vectors in your data.
+.. [[dimensions]](Dense vector indexes only) In the *Dimensions* field, enter the exact dimension of the vectors in your data.
 +
 Your embedding model determines this value, and Capella automatically configures it based on your chosen *Vector Field*.
 
@@ -73,13 +87,13 @@ The default value is *1*.
 A higher value increases search times, but also increases accuracy.
 You can also choose to override this value in your queries.
 
-.. (Optional) In the *Number of centroids* field, enter or select the number of centroids to create in your index.
+.. (Optional, dense vector indexes only) In the *Number of centroids* field, enter or select the number of centroids to create in your index.
 +
 A larger value creates smaller centroids.
 By default, Couchbase sets the *Number of centroids* to the number of vectors in your data divided by 1000.
 For more information about how to set this value, see xref:vector-index:hyperscale-vector-index.adoc#number-of-centroids[Number of Centroids].
 
-.. To store full vectors in the index, select *Persist Full Vector*.
+.. (Dense vector indexes only) To store full vectors in the index, select *Persist Full Vector*.
 +
 This increases the storage required for your index but increases accuracy.
 
@@ -88,14 +102,3 @@ This increases the storage required for your index but increases accuracy.
 . Confirm your Hyperscale Vector Index configuration. 
 . Click btn:[Create Index] or copy the {sqlpp} syntax to create your index with the Query Workbench.
 
-=== Resolve Index Creation Errors 
-
-If an error occurs while Capella tries to create your Hyperscale Vector index, on the *Vector Indexes* page, the *Status* of your index changes to *Error*. 
-
-To view the details of the error: 
-
-. Click the *Error* status to open the Query Workbench.
-. Click btn:[Run] to rebuild the index.
-. In the query results, find the error details. 
-
-Depending on the error, you might need to try recreating your index with a new configuration. 

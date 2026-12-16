@@ -15,7 +15,7 @@
 :expression: xref:n1ql-language-reference/index.adoc
 :aggregatefun: xref:n1ql:n1ql-language-reference/aggregatefun.adoc
 :flatten-keys: xref:n1ql:n1ql-language-reference/metafun.adoc#flatten_keys
-:base64-decode: xref:n1ql:n1ql-language-reference/metafun.adoc#base64-decode
+:decode_vector: xref:n1ql:n1ql-language-reference/vectorfun.adoc#decode_vector
 :indexing-arrays: xref:n1ql-language-reference/indexing-arrays.adoc
 :index-partitioning: xref:n1ql-language-reference/index-partitioning.adoc
 :indexing-meta-info: xref:n1ql-language-reference/indexing-meta-info.adoc
@@ -247,8 +247,9 @@ expr::
 A field name or a scalar function over any field in the document.
 This cannot use constant expressions, aggregate functions, or sub-queries.
 +
-For a vector field, the expression may be the field name, or a {base64-decode}[BASE64_DECODE()] function on the vector field --
-this is necessary if the embedded vectors are stored as a base64-encoded string.
+For a vector field, the expression can be the field name.
+If the field stores dense vectors as a base64-encoded string, use a {decode_vector}[DECODE_VECTOR()] function on the vector field.
+If the field stores sparse term-weight pairs as a base64-encoded string, use the {decode_vector}[DECODE_VECTOR()] function with the `"sparse"` argument.
 
 array-expr::
 An array expression.
@@ -284,7 +285,7 @@ See <<index-order>>.
 include-missing:: (Optional) If the leading index key is a non-vector field, it may also include the `INCLUDE MISSING` clause.
 See <<include-missing>>.
 
-include-vector:: (Optional) In a Composite Vector index, one index key must include the `VECTOR` keyword.
+include-vector:: (Optional) In a Composite Vector index, 1 index key must include the `VECTOR` clause.
 See <<include-vector>>.
 
 [[index-order]]
@@ -336,7 +337,7 @@ The `INCLUDE MISSING` clause can only be applied to the leading index key for no
 The `INCLUDE MISSING` clause may be included before or after the `ASC` or `DESC` keyword.
 
 [[include-vector]]
-===== VECTOR Keyword
+===== VECTOR Clause
 
 [source,ebnf]
 ----
@@ -345,7 +346,19 @@ include::partial$grammar/ddl.ebnf[tag=index-vector]
 
 image::n1ql-language-reference/index-vector.png["Syntax diagram: see source code listing", align=left]
 
-Indicates that the index key is a vector field.
+Indicates that the index key is a vector field, and sets the type of vector.
+
+[horizontal]
+`VECTOR`::
+`DENSE VECTOR`::
+The vector field contains dense embeddings.
+`VECTOR` is a synonym for `DENSE VECTOR`.
+
+`SPARSE VECTOR`::
+The vector field contains sparse term-weight pairs.
+For more information, see xref:vector-index:vectors-and-indexes-overview.adoc#dense-and-sparse-vector-indexes[Dense and Sparse Vector Indexes].
++
+NOTE: Sparse vector indexes require an operational cluster that runs Couchbase Server 8.5 or later.
 
 //tag::index-partition[]
 [[index-partition]]
@@ -479,6 +492,8 @@ Composite Vector indexes support the following additional options.
 __required__
 | The number of dimensions in the vector.
 The embedded model you use to embed the vectors determines the number of dimensions in the vector.
+
+This option only applies to dense vector indexes.
 |Integer
 
 |**similarity** +
@@ -497,6 +512,8 @@ EUCLIDEAN_SQUARED:: xref:vector-index:vectors-and-indexes-overview.adoc#euclidea
 
 For the greatest accuracy, use the distance metric you plan to use to query the data.
 
+For sparse vector indexes, the distance metric is always `DOT`.
+
 **Default:** `L2_SQUARED`
 |String
 
@@ -510,8 +527,11 @@ IVF:: The number of centroids allocated for the index.
 SQ:: For scalar quantization -- the number of bits used to store the centroid for each bin.
 PQ:: For product quantization -- the number of subquantizers, and the number of bits in the centroid's index value.
 
+For sparse vector indexes, the only available setting is `IVF`.
+
 For more information, see {algo-settings}[Quantization and Centroid Settings].
 
+// TODO(TW): The pattern requires a quantization setting, but a sparse index uses `IVF` alone. Confirm the pattern with Engineering. The Server 8.5 page has the same gap.
 [%hardbreaks]
 **Pattern:** `^IVF[0-9]*,(SQ[468]&vert;PQ[0-9]+x[0-9]+)$`
 **Default:** `IVF,SQ8`
@@ -522,6 +542,38 @@ __optional__
 | The number of cells to search for each scan.
 
 **Default:** `1`
+|Integer
+
+|**sparse_max_terms** +
+__optional__
+| The largest number of terms to store for each document vector in the index.
+The indexer keeps the terms with the largest absolute weight.
+
+A larger value increases the following costs, in proportion to the number of stored terms:
+
+* Memory and disk use
+* Build time
+* Rebalance transfer size
+
+A smaller value lowers recall compared to the full vectors.
+
+The value must be a positive integer.
+If you omit this option, the index uses the indexer setting.
+
+This option only applies to sparse vector indexes.
+
+**Minimum:** `1`
+|Integer
+
+|**sparsejl_dim** +
+__optional__
+| Overrides the dimension for the Sparse Johnson-Lindenstrauss (SparseJL) transform.
+
+A larger dimension usually improves search accuracy, but needs more compute resources and storage space.
+
+This option only applies to sparse vector indexes.
+
+**Default:** `128`
 |Integer
 
 |**train_list** +
