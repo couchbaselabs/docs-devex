@@ -1,0 +1,178 @@
+= END CHAT
+:page-topic-type: reference
+:page-status: Couchbase Server 8.5
+:imagesdir: ../../assets/images
+:description: The END CHAT statement closes an active chat session and deletes it from memory.
+:example-note: To try this example, use xref:n1ql:n1ql-intro/cbq.adoc[cbq shell] with Couchbase Server version 8.5 or later.
+:query-settings: xref:n1ql:n1ql-manage/query-settings.adoc
+:natural_chatid: {query-settings}#natural_chatid
+:sys-chats: xref:n1ql:n1ql-intro/sysinfo.adoc#sys-natural-chats
+
+[abstract]
+{description}
+
+== Purpose
+
+Use the `END CHAT` statement to close a chat session that you started with xref:n1ql:n1ql-language-reference/begin-chat.adoc[BEGIN CHAT].
+
+`END CHAT` deletes the chat session and its conversation history.
+This frees memory on the query node, so you and other users can start new chat sessions.
+
+You cannot recover a chat session after you end it.
+To continue the conversation later, use xref:n1ql:n1ql-language-reference/pause-chat.adoc[PAUSE CHAT] instead.
+
+== Prerequisites
+
+Before you use the `END CHAT` statement, make sure you have the following:
+
+* The chat ID of an active chat session.
+* Access to the chat session.
+Only the user who started the chat session, or a user with the xref:learn:security/roles.adoc#full-admin[Full Admin] role, can end it.
+
+[[syntax]]
+== Syntax
+
+[source,ebnf]
+----
+include::partial$grammar/utility.ebnf[tag=end-chat]
+----
+
+image::n1ql-language-reference/end-chat.png["Syntax diagram: see source code listing", align=left]
+
+[horizontal]
+options::
+[Optional] A JSON object that specifies <<optional-parameters,options>> for the statement.
++
+By default, the statement uses the {natural_chatid}[natural_chatid] request-level parameter to determine which chat session to end.
+To override it, specify the `chatId` option.
+
+[[optional-parameters]]
+=== Options
+
+[cols="1a,3a,1a"]
+|===
+| Name | Description | Schema
+
+| **chatId** +
+optional
+| The chat ID of the chat session to end.
+
+If specified, this value overrides the {natural_chatid}[natural_chatid] request-level parameter.
+
+You must specify the chat ID either with this option or with the `natural_chatid` request-level parameter.
+If you do not specify a chat ID, the statement returns an error.
+
+| String
+|===
+
+If you specify any other option, the statement returns an error.
+
+[[usage]]
+== Usage
+
+`END CHAT` works only on an active chat session, and only on the query node that holds the chat session in memory.
+On any other query node, the statement returns an error.
+For more information, see xref:guides:query-using-natural-language.adoc#chat-sessions-and-query-nodes[Chat Sessions and Query Nodes].
+
+When `END CHAT` runs successfully, the Query Service does the following:
+
+. Stops the inactivity timer for the chat session.
+. Removes the chat session and its conversation history from memory.
+
+Any later request that uses the chat ID returns an error.
+
+If you use the cbq shell, and you started the chat session in the same shell session, the shell also does the following:
+
+* Unsets the `natural_chatid` parameter.
+* Stops routing requests to the query node that held the chat session.
+
+You do not need to end a chat session that has expired.
+The Query Service deletes an active chat session automatically when its inactivity timeout runs out.
+For more information, see xref:guides:query-using-natural-language.adoc#chat-session-lifetime[Chat Session Lifetime].
+
+You cannot use `END CHAT` to delete a paused chat session.
+You also cannot use it to end a chat session that a different query node holds.
+
+To delete these chat sessions, run a `DELETE` statement on the `system:natural_chats` catalog instead.
+A `DELETE` statement works from any query node, and it deletes both active and paused chat sessions.
+For more information, see {sys-chats}[Monitor Chat Sessions].
+
+== Result
+
+A JSON object that contains the following:
+
+* The request ID.
+* The status.
+* The chat ID of the chat session that ended.
+* Metrics for the request.
+
+If the chat session used your own large language model (LLM) provider, the result also contains a `chatTokens` object.
+This object shows the total number of LLM tokens that the chat session used with your own LLM provider:
+
+* `promptTokens`: The number of tokens in the prompts sent to the LLM.
+* `completionTokens`: The number of tokens that the LLM generated.
+* `totalTokens`: The sum of the prompt and completion tokens.
+
+The Query Service does not count tokens for requests that use Capella iQ.
+If the chat session used Capella iQ only, the result does not contain the `chatTokens` object.
+
+For more information, see xref:guides:query-using-natural-language.adoc#token-usage[Track Token Usage].
+
+== Examples
+
+[[example-1]]
+.End a chat session with a request-level parameter
+====
+{example-note}
+
+.Request
+[source,sqlpp]
+----
+\set -natural_chatid "ad69cfe4-f0c6-4c4d-b805-55d5cd6f33a4";
+END CHAT;
+\unset -natural_chatid;
+----
+
+If you set `natural_chatid` with the `\set` command, the shell does not unset it after `END CHAT`.
+Unset it yourself, or the next `BEGIN CHAT` statement returns an error.
+
+If you started the chat session in the same cbq shell session, the shell has already set `natural_chatid`.
+In that case, you can run `END CHAT;` by itself.
+
+.Response
+[source,json]
+----
+{
+    "requestID": "0015dddb-ffb9-4f26-997a-934e258fed2d",
+    "status": "success",
+    "chatId": "ad69cfe4-f0c6-4c4d-b805-55d5cd6f33a4",
+    "metrics": {
+        "elapsedTime": "133µs",
+        "executionTime": "0s",
+        "resultCount": 0,
+        "resultSize": 0,
+        "serviceLoad": 0
+    }
+}
+----
+====
+
+[[example-2]]
+.End a chat session with an inline option
+====
+{example-note}
+
+.Request
+[source,sqlpp]
+----
+END CHAT WITH {"chatId": "ad69cfe4-f0c6-4c4d-b805-55d5cd6f33a4"};
+----
+====
+
+== See Also
+
+* xref:n1ql:n1ql-language-reference/begin-chat.adoc[BEGIN CHAT]
+* xref:n1ql:n1ql-language-reference/pause-chat.adoc[PAUSE CHAT]
+* xref:n1ql:n1ql-language-reference/resume-chat.adoc[RESUME CHAT]
+* xref:n1ql:n1ql-language-reference/using-ai.adoc[USING AI]
+* xref:guides:query-using-natural-language.adoc[Query Data Using Natural Language]

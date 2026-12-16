@@ -180,9 +180,14 @@ a| [%hardbreaks]
 <<natural,natural>>
 <<natural_cred,natural_cred>>
 <<natural_orgid,natural_orgid>>
+<<natural_config,natural_config>>
 <<natural_context,natural_context>>
 <<natural_hint,natural_hint>>
 <<natural_output,natural_output>>
+<<natural_chatid,natural_chatid>>
+<<natural_execute,natural_execute>>
+<<natural_vendor,natural_vendor>>
+<<natural_model,natural_model>>
 <<prepared,prepared>>
 <<preserve_expiry,preserve_expiry>>
 <<query_context,query_context>>
@@ -554,8 +559,91 @@ include::n1ql-rest-query:index.adoc[tag=Request]
 include::n1ql-rest-query:index.adoc[tag=RequestCredentials]
 
 [#RequestNaturalConfig]
-=== Natural Language Request Config
-include::n1ql-rest-query:index.adoc[tag=RequestNaturalConfig]
+=== Natural Language Request Configuration
+
+[cols="1a,3a,1a"]
+|===
+| Name | Description | Schema
+
+| **provider** +
+required
+| The LLM provider.
+
+Possible values are:
+
+* `openai`: OpenAI, or an endpoint that is compatible with the OpenAI API.
+* `bedrock`: Amazon Bedrock.
+* `gemini`: Google Gemini.
+* `slm`: A self-hosted model with an OpenAI-compatible API.
+If you use this value, you must also specify `endpoint`.
+
+| String
+
+| **model** +
+required
+| The ID of the model to use, in the format that the provider expects.
+The Query Service passes the model ID to the provider exactly as you specify it.
+
+| String
+
+| **cred_id** +
+optional
+| The ID of a credential in the Couchbase credential store.
+The Query Service uses the stored credential to authenticate with the provider.
+
+The credential store is available in Couchbase Server Enterprise Edition only.
+For more information, see xref:learn:security/credential-store.adoc[].
+
+For more information, see xref:guides:query-using-natural-language.adoc#llm-provider-authentication[Authenticate with Your LLM Provider].
+
+| String
+
+| **api_key** +
+optional
+| The API key to authenticate with the provider.
+
+For more information, see xref:guides:query-using-natural-language.adoc#llm-provider-authentication[Authenticate with Your LLM Provider].
+| String
+
+| **endpoint** +
+optional
+| The URL of a custom endpoint, such as a self-hosted model or a proxy.
+
+If the endpoint uses the API format of a supported provider, set `provider` to match.
+For an endpoint that is compatible with the OpenAI API, set `provider` to one of the following:
+
+* `openai`: The Query Service runs content moderation on your prompts through the endpoint.
+* `slm`: The Query Service does not run content moderation.
+
+| String
+
+| **region** +
+optional
+| The provider region.
+For Amazon Bedrock, this is the AWS region.
+
+*Default:* `us-east-1` for Amazon Bedrock
+| String
+
+| **output_token_limit** +
+optional
+| The maximum number of tokens that the provider can generate for each request.
+
+*Default:* The provider's default limit
+| Integer
+
+| **moderation** +
+optional
+| Whether to check your prompts with the provider's content moderation API before the LLM generates the statement.
+If the moderation API flags a prompt, the statement returns an error.
+
+The Query Service runs content moderation for the `openai` provider only.
+
+Set this field to `false` if your OpenAI-compatible endpoint does not support a moderation API.
+
+*Default:* `true`
+| Boolean
+|===
 
 [#RequestScanVector]
 === Scan Vector
