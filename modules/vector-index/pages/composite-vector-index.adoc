@@ -435,7 +435,9 @@ SELECT var:[<fields>]
        ORDER BY SPARSE_VECTOR_DISTANCE(
                 var:[<vec>],
                 var:[<queryvec>],
-                var:[<nprobes>]
+                var:[<nprobes>],
+                var:[<topNScan>],
+                var:[<topNTerms>]
         )  WHERE var:[<condition>]
         LIMIT var:[<number-of-results>];
 ----
@@ -448,6 +450,12 @@ queryvec:: The vector value to search for in the collection field.
 It can be sparse term-weight array or a base64 encoded string.
 nprobes:: An optional integer value that sets the number of centroids to probe for matching vectors.
 By default, the vector search only probes a single centroid.
+topNScan:: An optional integer that can only be used when `nprobes` is specified.
+This option does not apply to Composite Vector Indexes.
+Set it to `0` if you need to specify `topNTerms`.
+topNTerms:: An optional non-negative integer that can only be used when `nprobes` and `topNScan` are specified.
+If specified, it sets the maximum number of query terms that the index scan scores.
+The index scan keeps the query terms with the largest absolute weight.
 
 If necessary, use a `WHERE` clause to filter on an additional scalar field to reduce the number of vectors the index scan has to compare.
 
