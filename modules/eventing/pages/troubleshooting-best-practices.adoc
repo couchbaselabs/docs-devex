@@ -58,11 +58,8 @@ Use `try`/`catch` blocks with `log()` statements in your Function's JavaScript c
 
 Before deployment, Couchbase Server checks the Function's code and deploys only valid Functions.
 Runtime errors can still occur.
-Without a `try`/`catch` block, the application log records only a summary of each exception once a minute for each worker.
+Without a `try`/`catch` block, the application log records only a summary of each uncaught exception once a minute for each worker.
 With a `try`/`catch` block, you can log each error and its details to the Function's application log.
-
-// TODO(writer): confirm with Hiren (Eventing) how uncaught runtime errors appear in the system log and the application log in 8.5.
-// The original page said runtime errors go to the system log and that application logs do not capture exceptions by default.
 
 The following example logs any error that the write operation throws:
 
@@ -143,7 +140,7 @@ function OnUpdate(doc, meta) {
 }
 ----
 
-Couchbase Server detects short recursive loops.
+Eventing detects short recursive loops that bucket binding writes create, and does not let you deploy a Function that creates such a loop.
 A long chain of source and destination collections across several Functions can still create recursion that Couchbase Server does not detect.
 Identify and avoid these chains in your design.
 
@@ -275,8 +272,8 @@ For more information about retries, see xref:eventing-faq.adoc[Frequently Asked 
 Do not catch this error and retry the same operation in your Function, because retries make the problem worse.
 Your Function can take other actions, such as sending a notification.
 
-At more than 12,000 mutations per second, a Function can have problems when the residency ratio falls to less than 18%.
-This threshold varies with factors such as the number of mutations and the storage type.
+The residency ratio at which a Function starts to fail depends on the resources you configure, the rate of mutations, and the storage type.
+Test your Functions in your own environment to find the limits for your workload.
 
 TIP: Watch the number of documents and the residency ratio of your source, Eventing storage, and destination collections.
 Growth in your dataset can lower the residency ratio over time.
