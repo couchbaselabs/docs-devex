@@ -306,17 +306,19 @@ For more information, see xref:eventing-rbac.adoc[Eventing Role-Based Access Con
 To view the application log of a deployed Function, go to the *Eventing* page and click *Log* for the Function.
 You can also read the log file on each Eventing node with commands such as `cat`, `tail`, or `tail -F`.
 
-The following Function writes the document, the result of a `curl()` call, and any error to its application log:
+The following Function writes the document, the result of a `curl()` call, and any error to its application log.
+The Function sends the document to a REST endpoint through a URL binding with the alias `notifyUrl`, such as `http://localhost:3000/notify`.
+For more information about URL bindings, see xref:eventing-curl-spec.adoc[cURL].
 
 [source,javascript]
 ----
 function OnUpdate(doc, meta) {
     log('document', doc);
     try {
-        var response = curl(
-            'http://localhost:3000/notify',
-            {method : 'POST', data : doc}
-        );
+        var request = {
+            body: doc
+        };
+        var response = curl('POST', notifyUrl, request);
         log('curl', response);
     } catch (e) {
         log('error', e);
