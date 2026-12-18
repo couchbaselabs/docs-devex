@@ -18,7 +18,7 @@ Couchbase Server organizes data in the following hierarchy:
 ***** Document
 
 A bucket contains scopes, a scope contains collections, and a collection contains documents.
-Every bucket has a `_default` scope that contains a `_default` collection.
+When you create a bucket, it has a `_default` scope that contains a `_default` collection.
 
 In Couchbase Server versions earlier than 7.0, documents existed directly in buckets, with no scopes or collections.
 
@@ -74,18 +74,6 @@ For example, you can move airline documents to `travelinfo.data.airline` and hot
 TIP: You can use an Eventing Function to migrate a bucket into a set of collections.
 For an example that migrates the `beer-sample` bucket, see xref:eventing-handler-ConvertBucketToCollections.adoc[Function: Convert Bucket to Collections].
 
-[#benefits]
-=== Benefits of Collections
-
-Organizing documents into collections has the following benefits:
-
-* You no longer need a `type` property to tell document types apart.
-* {sqlpp} queries, XDCR, and backup and restore can work on individual collections.
-* Indexing is more efficient because the Data Service sends only documents from specific collections to the Index Service.
-* Queries are simpler because statements can target a specific collection.
-* Migration from relational databases is easier because collections can map to existing tables.
-* You can authorize each application to use only the collections it needs.
-
 [#eventing-keyspaces]
 == Organize Eventing Keyspaces
 
@@ -126,22 +114,19 @@ This layout keeps each customer's data and Eventing storage separate.
 [#eventing-storage-sizing]
 === Size the Eventing Storage Collection
 
-Eventing performance can drop by a factor of 5 or more when the Eventing storage collection shares a bucket with partly resident data.
-
-// TODO(writer): confirm with Hiren (Eventing) that the factor-of-5 figure is still accurate for 8.5.
+If the bucket that holds the Eventing storage collection is less than 100% memory-resident, Eventing performance can drop.
+How much it drops depends on factors such as disk access and load.
 
 You can keep all collections, including Eventing storage, in 1 bucket.
 If that bucket is 100% resident, performance does not suffer.
-As residency drops, Eventing reads its control documents from disk instead of memory.
-Control documents include Function definitions, timers, and checkpoints.
+As residency drops, Eventing reads control documents such as timers and checkpoints from disk instead of memory.
+This can affect the performance of timers and undeployment.
 
 Without timers, the Eventing storage collection stays small.
-Each Function stores 1 checkpoint document per vBucket, plus occasional additional checkpoint documents.
+Each Function stores 1 checkpoint document per vBucket of its source bucket, plus occasional additional checkpoint documents.
 If your Functions use timers, the collection also grows with the number of active timers.
 Size the bucket that holds the Eventing storage collection to match.
 
-// TODO(writer): the original says 1024 documents per Function.
-// Magma buckets can use 128 or 1024 vBuckets, so confirm with Hiren that the count is 1 per vBucket.
 // TODO(writer): the original says about 1 KB per active timer, but 1.5 GB for 1 million timers.
 // Confirm the per-timer size and add it back.
 
