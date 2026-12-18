@@ -407,17 +407,22 @@ Each Eventing node handles a subset of vBuckets, which improves performance for 
 For more information about sizing workers, see xref:troubleshooting-best-practices.adoc[Troubleshooting and Best Practices].
 
 [#worker-stall]
-=== Why Does Processing Stall with a Large Number of Workers?
+=== Why Does a Function's Processing Stall?
 
-With more than about 48 workers, a Function's processing can stall.
-This problem depends on the workload and occurs most often when the Function updates its source collection.
-The cause is a lack of resources for the Eventing Service.
+A Function's processing can stall when the Eventing Service, or a service that the Function calls, does not have enough resources.
+The number of workers alone does not cause a stall.
+If you add workers, make sure the cluster has enough resources for them.
 
-To fix it, increase the Eventing memory quota in the cluster settings, for example from the 256{nbsp}MB default to 512{nbsp}MB.
-This is 1 of the rare cases where you need to increase the Eventing memory quota.
+If processing stalls, review the resources of the following:
 
-The number of cores on the Eventing node and the performance of the Data Service can also limit a Function.
-In these cases, add compute power or nodes to the Eventing Service, or scale the Data Service.
+* The Eventing Service, such as the Eventing memory quota and the number of cores on the Eventing nodes.
+* The other services that the Function calls, such as the Data Service and the Query Service.
+
+To add resources, you can:
+
+* Increase the Eventing memory quota in the cluster settings, for example from the 256{nbsp}MB default to 512{nbsp}MB.
+* Add compute power or nodes to the Eventing Service.
+* Scale the services that the Function calls.
 
 For more information, see xref:eventing-memory-quota.adoc[Eventing Service Memory Quota].
 
@@ -427,7 +432,12 @@ For more information, see xref:eventing-memory-quota.adoc[Eventing Service Memor
 Yes.
 
 Pause all deployed Eventing Functions before you turn node-to-node encryption on or off, and resume them after the change.
-Pausing prevents the loss of mutations during the change.
+Eventing does not lose any mutations during the change.
+However, while the setting changes, a Function's data, {sqlpp}, and timer operations can fail, so the Function's changes might not take effect.
+This can look like lost mutations.
+Pausing prevents these errors.
+
+Functions that only write log messages or call the `curl()` function are not affected.
 
 [#see-also]
 == See Also
