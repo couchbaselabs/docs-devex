@@ -1,5 +1,6 @@
 // tag::optimized_for[]
-For a `vector` child field, choose whether the Search Service should prioritize recall, latency, or memory efficiency when returning similar vectors in search results:
+For a `vector` child field, choose whether the Search Service should prioritize recall, latency, or memory efficiency when returning similar vectors in search results.
+On clusters that run Couchbase Server 8.5 and later, you can also choose a binary quantization option:
 
 * *recall*: The Search Service prioritizes returning the most accurate result.
 This may increase resource usage for Search queries.
@@ -16,6 +17,24 @@ The Search Service uses half the `nprobe` value calculated for *recall* priority
 This may reduce both accuracy (recall) and latency.
 +
 The Search Service uses either an inverted file index with scalar quantization, or a directly mapped index with exact vector comparisons, depending on the number of vectors in your data.
+
+* *ivf,rabitq*: From Couchbase Server version 8.5 and later, choose this option to use https://github.com/VectorDB-NTU/RaBitQ-Library[RaBitQ quantization^] with an inverted file index.
++
+This option provides better recall, but can increase latency.
+
+* *bivf-flat*: From Couchbase Server version 8.5 and later, choose this option to use binary quantization with a FLAT index.
++
+This option provides better recall and latency.
+It can use more storage and memory than the other binary options.
+It requires a quantization-aware embedding model.
+
+* *bivf-sq8*: From Couchbase Server version 8.5 and later, choose this option to use binary quantization with an SQ8 index.
++
+This option uses about the same storage and memory as the other Search Vector Index options.
+It can increase latency compared with *bivf-flat* or *ivf,rabitq*.
+It requires a quantization-aware embedding model.
+
+For more information about the binary quantization options, see xref:vector-search:vector-search-index-architecture.adoc#index-formats[Vector Search and FAISS].
 
 For more information about Search Vector Indexes, see xref:vector-search:vector-search.adoc[] or xref:vector-search:create-vector-search-index-ui.adoc[].
 // end::optimized_for[]
