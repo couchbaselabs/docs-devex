@@ -9,7 +9,7 @@ The `description` parameter is a string in the following format:
 
 [source,ebnf]
 ----
-description ::= '"' 'IVF' number-of-centroids? ',' ('SQ' sq-settings | 'PQ' pq-settings) '"'
+description ::= '"' 'IVF' number-of-centroids? ',' ('SQ' sq-settings | 'PQ' pq-settings | rabitq-settings) '"'
 ----
 
 The following sections describe the settings for centroids and quantization.
@@ -66,10 +66,11 @@ See xref:vector-index:vector-index-best-practices.adoc#nlist[nList] for more gui
 ==== Quantization Setting
 
 {index-name} always uses quantization to reduce the size of vectors stored in the index.
-You must choose whether the index uses xref:vector-index:vectors-and-indexes-overview.adoc#sq[Scalar Quantization (SQ)] or xref:vector-index:vectors-and-indexes-overview.adoc#pq[Product Quantization (PQ)].
+You must choose whether the index uses xref:vector-index:vectors-and-indexes-overview.adoc#sq[Scalar Quantization (SQ)], xref:vector-index:vectors-and-indexes-overview.adoc#pq[Product Quantization (PQ)], or xref:vector-index:binary-quantization.adoc[Randomized Binary Quantization (RaBitQ)].
 See xref:vector-index:vector-index-best-practices.adoc#quantization[Quantization] for guidance on choosing the quantization method for the index.
 
-You select the quantization by adding a comma followed by either `PQ` or `SQ` to the `description` parameter after the IVF setting in the `description` value.
+To select the quantization, add a comma to the `description` value after the IVF setting.
+Then add `SQ`, `PQ`, or `RaBitQ` with its settings.
 
 Each quantization method has additional settings explained in the following sections.
 
@@ -132,6 +133,59 @@ pq-settings ::= 'PQ' subquantizers 'x' number-of-bits
 For example, `PQ32x8` has PQ break the vector's dimensions into 32 subspaces, each of which has 256 centroids.
 See xref:vector-index:vectors-and-indexes-overview.adoc#pq[Product Quantization] for more information about how PQ works.
 
+[#rabitq-settings]
+===== RaBitQ Settings
+
+Available in clusters running Couchbase Server 8.5 and later.
+
+RaBitQ is a binary quantization method that encodes each vector dimension in a small number of bits.
+It gives the highest compression of the quantization methods for dense vectors.
+To recover recall, it searches in 2 phases and rescores the candidates with the full-precision vectors.
+
+The format for the RaBitQ settings is:
+
+[source,ebnf]
+----
+rabitq-settings ::= 'RaBitQ' nbit?
+----
+
+`nbit` is an optional integer from `1` to `9` that sets the number of bits for each vector dimension.
+The default is `1`.
+For example, `RaBitQ4` uses 4 bits for each dimension.
+
+[%autowidth]
+|===
+| Setting | Effect
+
+| `RaBitQ` or `RaBitQ1`
+| RaBitQ uses 1 bit for each dimension.
+This setting gives about 32 times compression compared with 32-bit floating point (FP32) vectors.
+It has the lowest first-phase recall, so keep the full vectors for rescoring.
+
+| `RaBitQ4`
+| RaBitQ uses 4 bits for each dimension.
+This setting gives about 8 times compression and balances compression and recall.
+
+| `RaBitQ9`
+| RaBitQ uses 9 bits for each dimension.
+This setting gives about 3.5 times compression and the highest first-phase recall.
+|===
+
+Higher `nbit` values improve first-phase recall but reduce compression.
+
+RaBitQ has the following constraints:
+
+* You can use RaBitQ only with dense vectors.
+* You can use the `COSINE`, `DOT`, `L2`, or `L2_SQUARED` similarity metric with RaBitQ.
+* Your collection must have enough documents with valid vectors to train the index.
+For more information, see xref:vector-index:binary-quantization.adoc#training-data-reqs[Training Data Requirements].
+
+By default, Couchbase {product-name} stores the full-precision vectors with the index (`persist_full_vector: true`).
+The index uses these vectors to rescore the candidates from the first phase.
+If you set `persist_full_vector` to `false`, the index uses less disk space but can return less accurate results.
+
+For guidance on when to choose RaBitQ over SQ or PQ, see xref:vector-index:binary-quantization.adoc[].
+
 ==== Algorithm Settings Examples
 
 The following table shows several `description` values along with an explanation.
@@ -149,6 +203,14 @@ The index uses Scalar Quantization with an 8-bit index, meaning it breaks each o
 The index uses Product Quantization.
 PQ breaks the vector space into 8 subspaces, each of which uses 8-bits to represent centroids in the subspace.
 This settings means each subspace has 256 centroids.
+
+| `IVF,RaBitQ`
+| Couchbase {product-name} chooses the number of centroids the IVF algorithm uses.
+The index uses RaBitQ with 1 bit for each dimension, about 32 times compression compared with FP32 vectors.
+
+| `IVF1024,RaBitQ4`
+| IVF uses 1024 centroids to divide the dataset.
+The index uses RaBitQ with 4 bits for each dimension, about 8 times compression.
 
 |===
 
