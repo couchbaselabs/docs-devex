@@ -14,10 +14,10 @@ The sample data includes a precomputed vector for the search question, so you do
 
 You need:
 
-* A Couchbase {product-name} 8.0 or later cluster with the Data, Query, and Index Services.
-* An account that can create buckets, collections, and indexes, such as a Full Admin account.
+* An operational cluster with the Data, Query, and Index Services.
+* An account that can import data and create indexes, such as an account with the Project Owner role.
 For the full list of requirements, see the prerequisites in xref:vector-index:hyperscale-vector-index.adoc[].
-* A way to run {sqlpp} statements, such as the xref:tools:query-workbench.adoc[Query Workbench] in the {ui-name} or the xref:n1ql:n1ql-intro/cbq.adoc[cbq shell].
+* A way to run {sqlpp} statements, such as the xref:clusters:query-service/query-workbench.adoc[Query Workbench] in the {ui-name}.
 
 [#load-data]
 == Load the Sample Data
@@ -25,25 +25,16 @@ For the full list of requirements, see the prerequisites in xref:vector-index:hy
 The sample data is a set of 153 colors.
 Each color document holds a text description of the color and a vector embedding of that description.
 
+. Go to menu:Data Tools[Import] from your cluster and xref:clusters:data-service/import-data-documents.adoc#import-sample-data[import the color-vector-sample] sample data.
+This creates the `color-vector-sample` bucket, with the color documents in the `color-vector-sample.color.rgb` collection.
+
 . Download https://cbc-remote-execution-examples-prod.s3.amazonaws.com/color_data_2vectors.zip[color_data_2vectors.zip^] and extract it.
-You need 2 of its files:
-** `rgb.json` contains the color documents.
-** `rgb_questions.json` contains search questions about colors, each with a vector embedding of the question.
+Its `rgb_questions.json` file contains search questions about colors, each with a vector embedding of the question.
 
-. xref:manage:manage-buckets/create-bucket.adoc[Create a bucket] named `vector-sample`.
-
-. Create a scope and 2 collections in the bucket:
-+
-[source,sqlpp]
-----
-include::vector-index:example$vector-quick-start.sqlpp[tag=create-keyspaces]
-----
-
-. xref:manage:import-documents/import-documents.adoc[Import] the 2 files.
-Each file is a JSON list of documents.
-Set each document's key to the value of its `id` field:
-** Import `rgb.json` into `vector-sample.color.rgb`.
-** Import `rgb_questions.json` into `vector-sample.color.rgb-questions`.
+. xref:guides:load.adoc[Import] `rgb_questions.json` with the following settings:
+** Use the `color-vector-sample` bucket and the `color` scope.
+** Create a new target collection called `rgb-questions`, with a hyphen.
+** Set each document's key to the value of its `id` field.
 
 The document for sky blue looks like the following, with its description wrapped and the vector in the `embedding_vector_dot` field shortened to 4 of its 1536 values:
 
@@ -160,7 +151,7 @@ For more about filtering, see xref:vector-index:hyperscale-filter.adoc[].
 
 The index does not reach the `online` state::
 Training needs at least as many documents as the index has centroids.
-If you created the index before you imported `rgb.json`, drop the index, check that the import finished, and create the index again:
+If you created the index before the sample data import finished, drop the index, check that the import finished, and create the index again:
 +
 [source,sqlpp]
 ----
@@ -170,7 +161,7 @@ include::vector-index:example$vector-quick-start.sqlpp[tag=drop-rgb-idx]
 For more about training, see xref:vector-index:vectors-and-indexes-overview.adoc#index-training[Index Training].
 
 The search returns no results::
-Check that you imported `rgb_questions.json` into the `rgb-questions` collection, and that you used the `id` field for the document keys.
+Check that you imported `rgb_questions.json` into the `color-vector-sample.color.rgb-questions` collection, and that you used the `id` field for the document keys.
 The search reads the question's vector from the document with the key `#87CEEB`.
 
 [#next-steps]
