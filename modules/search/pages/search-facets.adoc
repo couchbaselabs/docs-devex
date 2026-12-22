@@ -102,6 +102,18 @@ xref:search:simple-search-ui.adoc[Run a search with the {page-ui-name}] to view 
 
 For more information about how to configure a term facet in your Search query, see xref:search-request-params.adoc#facets[facets] or xref:search-request-params.adoc#facet-name[\{facet-name} Object].
 
+[#term-facet-accuracy]
+=== Term Facet Accuracy
+
+The Search Service sorts terms by count, from highest to lowest, and sorts terms with the same count alphabetically.
+It then returns the number of terms set by the facet's `size`.
+
+If your Search index has several partitions, each partition returns its own top terms, up to the facet's `size`, and the Search Service merges them.
+A partition does not count a term that's outside its own top terms.
+As a result, term counts can be lower than the number of matching documents that contain the term, and a term can be missing from `terms`.
+
+To bring term counts from a partitioned index closer to the true counts, set the facet's `size` larger than the number of terms you want to display.
+
 [#numeric-range-facet]
 == Numeric Range Facet
 
@@ -115,6 +127,10 @@ For example, you could define numeric range facets to collect information about 
 * You could define another numeric range facet, `low`, for ABV values less than 7. 
 
 You could define a `min` and `max` for every numeric range, or just the `min` or `max` value.
+
+A value counts for a range when it's greater than or equal to `min` and less than `max`.
+Ranges can overlap, and a value that falls in several ranges counts for each of them.
+The results include only ranges with at least 1 match.
 
 The curl request for your query and the specific facet information would be: 
 
@@ -223,6 +239,11 @@ For example, you could define date range facets to collect information about the
 
 You could define a `start` and `end` for every numeric range, or just the `start` or `end` value.
 
+A date counts for a range when it's the same as or later than `start`, and earlier than `end`.
+Ranges can overlap, and a date that falls in several ranges counts for each of them.
+The results include only ranges with at least 1 match.
+Use `date_ranges` and `numeric_ranges` in separate facets: a facet can contain either array, but not both.
+
 The curl request for your query and the specific facet information would be: 
 
 [source,console]
@@ -313,6 +334,116 @@ For more information about how to configure a date range facet in your Search qu
 * xref:search-request-params.adoc#facets[facets]
 * xref:search-request-params.adoc#facet-name[\{facet-name} Object]
 * xref:search-request-params.adoc#date[date_ranges Array Objects]
+
+[#combine-facets-query]
+== Combine Facets with a Query
+
+The Search Service calculates facets from every document that matches your query, not only the documents returned in `hits`.
+The `size` and `from` properties of the Search request do not change facet counts.
+
+This means you can:
+
+* Set the request's `size` to `0` to return facets without any search results.
+* Add a clause to your query to narrow every facet in the request to the documents that match it.
+
+The following examples use the `beer-sample` bucket.
+They assume that your Search index uses the xref:search:default-analyzers-reference.adoc#keyword[keyword analyzer] on the `style` field, so that each beer style is a single term.
+
+[#facets-without-hits]
+=== Return Facets Without Search Results
+
+The following request searches for `hoppy` in the `description` field, and returns no search results.
+It calculates 3 facets: a term facet on `style`, a numeric range facet on `abv`, and a date range facet on `updated`:
+
+[source,console]
+----
+curl -X POST -H "Content-Type: application/json" \
+http://{HOSTNAME}:8094/api/bucket/beer-sample/scope/_default/index/beer-index/query -d \
+'{
+    "size": 0,
+    "query": {
+        "match": "hoppy",
+        "field": "description"
+    },
+    "facets": {
+        "styles": {
+            "size": 5,
+            "field": "style"
+        },
+        "strength": {
+            "size": 3,
+            "field": "abv",
+            "numeric_ranges": [
+                { "name": "session", "max": 5 },
+                { "name": "standard", "min": 5, "max": 7 },
+                { "name": "strong", "min": 7 }
+            ]
+        },
+        "last_updated": {
+            "size": 2,
+            "field": "updated",
+            "date_ranges": [
+                { "name": "before_2011", "end": "2011-01-01" },
+                { "name": "2011_or_later", "start": "2011-01-01" }
+            ]
+        }
+    }
+}'
+----
+
+The response contains no search results in `hits`, and `total_hits` gives the number of documents that matched `hoppy`.
+The `facets` object contains a `styles`, `strength`, and `last_updated` object, each counted across all of those documents.
+
+[#facets-drill-down]
+=== Narrow Facets with a Term in the Query
+
+To see the same facets for a single beer style, add a xref:search:search-request-params.adoc#term[term query] on `style` to the query.
+The following request uses a xref:search:search-request-params.adoc#conjuncts[conjunction query], so a document must match both `hoppy` in `description` and the exact value `American-Style India Pale Ale` in `style`:
+
+[source,console]
+----
+curl -X POST -H "Content-Type: application/json" \
+http://{HOSTNAME}:8094/api/bucket/beer-sample/scope/_default/index/beer-index/query -d \
+'{
+    "size": 0,
+    "query": {
+        "conjuncts": [
+            { "match": "hoppy", "field": "description" },
+            { "term": "American-Style India Pale Ale", "field": "style" }
+        ]
+    },
+    "facets": {
+        "styles": {
+            "size": 5,
+            "field": "style"
+        },
+        "strength": {
+            "size": 3,
+            "field": "abv",
+            "numeric_ranges": [
+                { "name": "session", "max": 5 },
+                { "name": "standard", "min": 5, "max": 7 },
+                { "name": "strong", "min": 7 }
+            ]
+        },
+        "last_updated": {
+            "size": 2,
+            "field": "updated",
+            "date_ranges": [
+                { "name": "before_2011", "end": "2011-01-01" },
+                { "name": "2011_or_later", "start": "2011-01-01" }
+            ]
+        }
+    }
+}'
+----
+
+Every facet now counts only the India Pale Ales that match `hoppy`:
+
+* The `styles` facet returns a single term, `American-Style India Pale Ale`, and its count equals `total_hits`.
+* The `strength` and `last_updated` facets show how the alcohol by volume (`abv`) values and update dates of those beers are distributed.
+
+Use this pattern for faceted navigation: when a user selects a facet value, add a term query for that value to the query and run the request again.
 
 == Next Steps
 
