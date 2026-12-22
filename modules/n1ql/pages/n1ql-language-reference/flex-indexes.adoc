@@ -11,14 +11,14 @@
 :build-index: xref:n1ql-language-reference/build-index.adoc
 :collation: xref:n1ql-language-reference/datatypes.adoc#collation
 :index-type: xref:n1ql-language-reference/hints.adoc#index-type
-:isstring: xref:n1ql-language-reference/typefun.adoc#isstring
-:isnumber: xref:n1ql-language-reference/typefun.adoc#isnumber
+:isstring: xref:n1ql-language-reference/typefun.adoc#fn-type-isstring
+:isnumber: xref:n1ql-language-reference/typefun.adoc#fn-type-isnumber
 :covering-indexes: xref:indexes:covering-indexes.adoc
 :query-settings: xref:n1ql:n1ql-manage/query-settings.adoc
-:fts-creating-indexes: xref:fts:fts-creating-indexes.adoc
-:inserting-a-child-field: xref:fts:fts-creating-indexes.adoc#inserting-a-child-field
-:pre-constructed-analyzers: xref:fts:fts-using-analyzers.adoc#pre-constructed-analyzers
-:simple-queries: xref:fts:fts-query-types.adoc#simple-queries
+:fts-creating-indexes: xref:search:create-search-indexes.adoc
+:inserting-a-child-field: xref:search:create-child-field.adoc
+:pre-constructed-analyzers: xref:search:default-analyzers-reference.adoc#keyword
+:simple-queries: xref:search:search-request-params.adoc#query-object
 :index_pushdowns: xref:indexes:index_pushdowns.adoc
 
 [abstract]
@@ -43,7 +43,7 @@ Using a Flex Index query may offer advantages in the following situations:
 * When the search predicate involves multiple arrays.
 * When an application requires a full-text search combined with {sqlpp} aggregation or joins.
 
-For a general introduction to creating full-text indexes, refer to {fts-creating-indexes}[Creating Indexes].
+For a general introduction to creating full-text indexes, refer to {fts-creating-indexes}[Create a Search Index].
 
 [[overview]]
 == Overview
@@ -616,7 +616,7 @@ WHERE ISNUMBER(age) AND age > 30 -- <.>
 You can use a `LIKE` expression with a full-text index, as long as the `LIKE` expression contains a simple string, or a string followed by the `%` wildcard.
 
 If the `LIKE` expression contains a simple string, it must respect the rules outlined in the <<equality>> section above.
-A string followed by the `%` wildcard, such as `a LIKE bc%`, will be treated as a range expression.
+A string followed by the `%` wildcard, such as `a LIKE "bc%"`, will be treated as a range expression.
 Other `LIKE` expressions cannot be used with a full-text index.
 
 [[ex-like]]
@@ -630,7 +630,7 @@ WHERE a LIKE "hotel" -- <.>
 WHERE a LIKE "hote%" -- <.>
 ----
 <.> The query engine treats this expression as the equality expression `a = "hotel"`
-<.> The query engine treats this expression as the range `+++a >= "hote" AND a <= "hotf"+++`
+<.> The query engine treats this expression as the range `+++a >= "hote" AND a < "hotf"+++`
 ====
 
 [[between]]
