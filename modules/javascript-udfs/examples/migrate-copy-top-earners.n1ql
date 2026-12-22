@@ -1,0 +1,17 @@
+CREATE OR REPLACE FUNCTION copyTopEarners(n) LANGUAGE JAVASCRIPT AS "
+function copyTopEarners(n) {
+  const earners = SELECT e.emp_id, e.name, e.salary
+                  FROM employees AS e
+                  WHERE e.salary IS NOT MISSING
+                  ORDER BY e.salary DESC
+                  LIMIT $n;                                 // <.>
+  let copied = 0;
+  for (const row of earners) {                              // <.>
+    const key = 'emp_' + row.emp_id;
+    const q = UPSERT INTO top_earners VALUES ($key, $row);  // <.>
+    q.close();
+    copied++;
+  }
+  earners.close();                                          // <.>
+  return {copied: copied};
+}";
