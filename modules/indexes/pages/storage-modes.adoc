@@ -76,3 +76,22 @@ Items less likely to be accessed are retained in memory in compressed form, unti
 After ejection, they must be accessed through disk reads.
 
 This new model of memory usage leads to higher residence ratios and greater access efficiency, at the cost of some additional CPU utilization, due to the more frequent performance of compression and decompression routines.
+
+[#mvcc-purging]
+== MVCC Purging
+
+Plasma keeps earlier versions of index records so that scans see a consistent snapshot.
+When a record changes or is deleted, its earlier versions remain in the index until Plasma purges them.
+Plasma does this automatically, both in the background and during index scans.
+
+The MVCC purger runs in the background for each Plasma instance, and is enabled by default.
+It measures the purge ratio: the total number of records in the instance divided by the number of valid records.
+About once a minute, the purger checks the purge ratio.
+If the ratio is greater than 10, the purger compacts pages whose own ratio is greater than 7.
+It stops when the instance's ratio falls below 7, or when it has visited half of the instance's pages.
+After it has visited every page, it waits for a new recovery point before it starts again.
+The purger does not start, and stops a run in progress, while the Index Service is under memory pressure, while the index's data log is highly fragmented, or while the index is rolling back.
+
+Index scans also mark pages for purging.
+When a scan reads a page whose ratio of records to valid records is 5 or more, Plasma marks the page for compaction.
+Scans do not mark pages that are less than a quarter full, so that small pages are not compacted too often, and do not mark any page while the data log is highly fragmented.
