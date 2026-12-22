@@ -36,6 +36,7 @@ The `N1QL()` function changes your available parameter support.
 See <<pass-parameters,>>.
 
 
+[#side-effects]
 == Side Effects
 
 If you choose to use a {sqlpp} statement inside a JavaScript function, that function cannot have side effects that change data stored by Capella. 
@@ -128,22 +129,129 @@ Calling a {sqlpp} statement or expression inline supports only *named* parameter
 
 Transactions are supported from {sqlpp} statements called from JavaScript functions.
 
-Functions can: 
+Functions can:
 
-* Run statements in a transaction that was started before the function was executed. 
-* Run a statement that starts the transaction.
-* Run a statement that rolls back a transaction.
+* <<run-function-in-transaction,Run statements in a transaction that was started before the function was executed>>.
+* <<start-transaction-in-function,Start a transaction, and commit it or roll it back>>.
 
-[NOTE]
-====
-A {sqlpp} statement and its corresponding iterator must live entirely within the scope of a transaction.
-If a transaction is started during the iteration process, then the transaction cannot be rolled back entirely.
+IMPORTANT: Run a function that starts, commits or rolls back a transaction with the `EXECUTE FUNCTION` statement.
+Transaction statements are read-write, so they return an error when you call the function in an expression, such as in a `SELECT` statement.
+See <<side-effects,>>.
+
+[#run-function-in-transaction]
+=== Run a Function Inside a Transaction
+
+When you run a function inside a transaction, every {sqlpp} statement the function runs is part of that transaction.
+Committing the transaction keeps the function's changes, and rolling it back undoes them.
+
+For example, the `addAirlineWithPositionalParameters()` function in <<pass-parameters,>> inserts an airline document with the key `1600` into the `airport` collection.
+After you add it to a JavaScript library, create a {sqlpp} function for it.
+In these examples, the library is named `my-library`.
+For more information about libraries, see xref:guides:javascript-udfs.adoc#library-functions[].
+
+[source,sqlpp]
+----
+include::example$create-add-airline-positional-function.n1ql[]
+----
+
+Then, in the `cbq` shell, run the function inside a transaction:
+
+[source,sqlpp]
+----
+include::example$run-function-in-transaction.n1ql[]
+----
+
+<.> Start the transaction.
+<.> Run the function.
+Its `INSERT` statement is part of the transaction.
+<.> Inside the transaction, the query returns the new document's `name` and `callsign`.
+<.> Roll back the transaction.
+The inserted document is removed, as if the function had never run.
+Run `COMMIT WORK` instead to keep it.
+
+To run a transaction from the Query Workbench or another tool, see xref:guides:transactions.adoc[].
+
+A function that runs inside a transaction does not start a transaction of its own.
+`BEGIN WORK` returns an error when a transaction is already open.
+
+[#start-transaction-in-function]
+=== Start a Transaction in a Function
+
+A function can start a transaction, run several statements in it, and commit it.
+If any statement fails, roll the transaction back.
+
+The following `addAirlines()` function inserts a list of airlines in a single transaction:
+
+[source,javascript]
+----
+include::example$add-airlines-transaction.js[]
+----
+
+<.> Start the transaction.
+<.> Insert each airline.
+Each `INSERT` statement is part of the transaction.
+<.> If a statement fails, roll back the transaction, then throw the original error again so the caller receives it.
+A failed statement undoes only its own changes, so run `ROLLBACK WORK` to undo the earlier inserts as well.
+The inner `try` keeps the original error if the rollback also returns an error.
+<.> Commit the transaction after every statement has succeeded.
+
+Commit or roll back the transaction before the function returns.
+
+Create a {sqlpp} function for `addAirlines()`:
+
+[source,sqlpp]
+----
+include::example$create-add-airlines-function.n1ql[]
+----
+
+Then run it with `EXECUTE FUNCTION`:
+
+[source,sqlpp]
+----
+include::example$execute-add-airlines.n1ql[]
+----
+
+The function returns the number of airlines it inserted:
+
+[source,json]
+----
+include::example$execute-add-airlines-response.jsonc[]
+----
+
+If any insert fails, for example because a document with that key already exists, the function inserts none of the airlines, and `EXECUTE FUNCTION` returns the error.
+
+[#iterators-and-transactions]
+=== Iterators and Transactions
+
+Starting, committing or rolling back a transaction closes any iterator the function has open.
+Read the results you need, and close each iterator, before you run `BEGIN WORK`, `COMMIT WORK` or `ROLLBACK WORK`.
 
 [plantuml,transactions-and-iterators,svg,subs=attributes]
 ....
 include::partial$diagrams/transactions-and-iterators.puml[]
 ....
-====
+
+The following `deactivateAirlines()` function starts a transaction, reads the IDs it needs, and closes the iterator.
+It then updates each document, and commits the transaction:
+
+[source,javascript]
+----
+include::example$deactivate-airlines-transaction.js[]
+----
+
+<.> Start the transaction.
+<.> Read every result from the iterator into an array.
+<.> Close the iterator.
+<.> Update each document, using the IDs from the array.
+<.> Commit the transaction.
+No iterator is open at this point.
+
+Create a {sqlpp} function for `deactivateAirlines()` in the same way as for `addAirlines()`, then run it with `EXECUTE FUNCTION`:
+
+[source,sqlpp]
+----
+include::example$execute-deactivate-airlines.n1ql[]
+----
 
 == Role-Based Access Control and Functions
 
