@@ -38,13 +38,19 @@ To set advanced settings for a Search index with the Couchbase {page-ui-name}:
 
 |[[scoring_model]]Scoring Model a| 
 
-Choose the specific scoring model you want to use for scoring search results for this Search index:
+Choose the specific scoring model you want to use for scoring search results for this Search index.
+If you do not choose a scoring model, the Search Service uses `tf-idf`.
 
 * `tf-idf`: The standard scoring model for the Search Service.
 A higher tf-idf score for a document places that document higher in your search results.
+Use `tf-idf` for keyword searches on short fields, such as names and titles, where a search term rarely repeats inside a field.
 * `bm25`: A scoring model better suited to hybrid searches with the Search Service.
 A hybrid Search query uses xref:vector-search:vector-search.adoc[Vector Search] together with a standard Search query.
+Use `bm25` for hybrid searches, and for longer text, such as descriptions and reviews, where a term can repeat many times and field lengths vary between documents.
 
+To set a scoring model, every node in your cluster must run Couchbase Server version 8.0 or later.
+
+For a side-by-side comparison of the 2 models, with examples, see xref:run-searches.adoc#choose-scoring-model[Choose a Scoring Model].
 For more information about the calculations for scoring for each algorithm, see xref:run-searches.adoc#scoring[Scoring for Search Queries].
 
 |[[default-type]]Default Type a|
@@ -86,7 +92,27 @@ Enter a value in the *Default Field* field to change the name of this default fi
 
 |Index Dynamic Fields |Select *Index Dynamic Fields* to include fields from a xref:about-mappings.adoc#dynamic[dynamic type mapping] in the index. 
 
-|DocValues for Dynamic Fields |Select *DocValues for Dynamic Fields* to include the values of each field from a xref:about-mappings.adoc#dynamic[dynamic type mapping] in the index for xref:search-request-params.adoc#facets[Facets] and sorting search results.
+|[[docvalues-dynamic]]DocValues for Dynamic Fields a|
+
+Select *DocValues for Dynamic Fields* to store doc values for every field that a xref:about-mappings.adoc#dynamic[dynamic type mapping] adds to the index.
+
+Doc values are a copy of a field's values that the Search Service writes to the index when it indexes a document.
+The Search Service reads doc values to sort search results and to build xref:search-request-params.adoc#facets[Facets].
+
+* When you select *DocValues for Dynamic Fields*, sorting and facets on dynamic fields read the stored values.
+Your index is larger.
+* When you clear *DocValues for Dynamic Fields*, your index is smaller, and you can still sort and facet on dynamic fields.
+When a query sorts or facets on a dynamic field, the Search Service builds that field's values from the index at query time and keeps them in an in-memory cache.
+Those queries can take longer and use more memory on nodes running the Search Service.
+
+Select *DocValues for Dynamic Fields* if your queries sort or facet on fields from a dynamic type mapping.
+For example, if a dynamic type mapping indexes a `hotel` collection and your application sorts hotels by `city` or shows a facet on `country`, select *DocValues for Dynamic Fields*.
+If your queries only match and score documents on dynamic fields, clear it to keep your index smaller.
+
+When you create an index with the xref:create-search-index-ui.adoc[standard editor], *DocValues for Dynamic Fields* starts cleared.
+The xref:create-quick-index.adoc[Quick Editor] selects *DocValues for Dynamic Fields*, *Store Dynamic Fields*, and *Index Dynamic Fields* when your index uses a dynamic type mapping, and clears them when it does not.
+
+A child field that you map explicitly uses its own xref:child-field-options-reference.adoc#doc-values[Doc Values] setting.
 
 |[[fast-merge]]Vector Index Fast Merge a|
 
