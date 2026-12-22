@@ -82,6 +82,8 @@ Standard index storage is the recommended storage setting for production cluster
 Each plasma instance has a data log and a recovery log to run.
 The log is based on Log-Structured Storage (LSS).
 The data LSS contains index data, while the recovery LSS stores metadata required for recovery.
+Each disk snapshot of an index is a Plasma recovery point.
+For more information, see xref:index-replication.adoc#index-snapshots[Index Snapshots].
 If the index is created on a default scope and collection, plasma uses a pair of dedicated LSS.
 For non-default scope or collection, instances will use shared LSS.
 
@@ -90,6 +92,9 @@ This means the LSS/Recovery cleaner will remove stale blocks only when the LSS u
 Plasma minimizes disk fragmentation by using hole punching on filesystems that support it.
 Once the cleaner trims the LSS, hole punching occurs in fixed 64MB granularity.
 This means that the disk log file must expand to at least 80MB (64MB + 16MB) before blocks can be reclaimed or hole punched.
+
+While Plasma keeps a recovery point, it also keeps the earlier versions of index records that the recovery point needs.
+The disk space an index uses might not fall straight after documents are deleted, until newer recovery points replace the older ones.
 
 In 8.0, we have made the hole punching granularity configurable. (link:https://jira.issues.couchbase.com/browse/MB-65161[MB-65161^] )
 ****
@@ -175,6 +180,7 @@ Only items that have already been flushed to disk are compressed.
 After compression, such items are principal candidates for subsequent ejection.
 
 Disk flushing occurs every 10 minutes.
+For more information, see xref:index-replication.adoc#index-snapshots[Index Snapshots].
 Items not yet flushed to disk are not compressed, nor is any recently used item.
 In consequence, items most likely to be accessed remain uncompressed in memory, and are therefore accessible with the least latency.
 Items less likely to be accessed are retained in memory in compressed form, until their ejection.
