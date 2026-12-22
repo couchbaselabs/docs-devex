@@ -86,6 +86,9 @@ A higher tf-idf score for a document places that document higher in your search 
 * `bm25`: A scoring model better suited to hybrid searches with the Search Service.
 A hybrid Search query uses xref:vector-search:vector-search.adoc[Vector Search] together with a standard Search query.
 
+If you do not choose a scoring model, the Search Service uses `tf-idf`.
+For a side-by-side comparison of the 2 models, with examples, see xref:run-searches.adoc#choose-scoring-model[Choose a Scoring Model].
+
 For more information about the calculations for scoring for each algorithm, see xref:run-searches.adoc#scoring[Scoring for Search Queries].
  
 [#date-time]
@@ -139,6 +142,10 @@ The following scoring model algorithms are available:
 A higher tf-idf score for a document places that document higher in your search results.
 * `bm25`: A scoring model better suited to hybrid searches with the Search Service.
 A hybrid Search query uses xref:vector-search:vector-search.adoc[Vector Search] together with a standard Search query.
+
+If you do not choose a scoring model, the Search Service uses `tf-idf`.
+For a side-by-side comparison of the 2 models, with examples, see xref:run-searches.adoc#choose-scoring-model[Choose a Scoring Model].
+
 For more information about the calculations for scoring for each algorithm, see xref:run-searches.adoc#scoring[Scoring for Search Queries].
 
 [#dynamic-fields]
@@ -148,6 +155,7 @@ When you add <<dynamic,>> to your Search index, in *Advanced Mode*, you can choo
 
 * <<store-dynamic,>>
 * <<index-dynamic,>>
+* <<docvalues-dynamic,>>
 
 [#store-dynamic]
 === Store Dynamic Fields
@@ -163,6 +171,26 @@ This increases the size of your index.
 If you turn on *Index Dynamic Fields*, the Search Service includes fields or whole documents in your Search index that match a dynamic type mapping. 
 
 This increases the size of your index.
+
+[#docvalues-dynamic]
+=== DocValues for Dynamic Fields
+
+If you turn on *DocValues for Dynamic Fields*, the Search Service stores doc values for every field that a dynamic type mapping adds to your Search index.
+Doc values are a copy of a field's values that the Search Service writes to the index when it indexes a document.
+The Search Service reads doc values to sort search results and to build xref:search-request-params.adoc#facets[facets].
+
+* When you turn on *DocValues for Dynamic Fields*, sorting and facets on dynamic fields read the stored values.
+This increases the size of your index.
+* When you turn off *DocValues for Dynamic Fields*, your index is smaller, and you can still sort and facet on dynamic fields.
+When a query sorts or facets on a dynamic field, the Search Service builds that field's values from the index at query time and keeps them in an in-memory cache.
+Those queries can take longer and use more memory on nodes running the Search Service.
+
+Turn on *DocValues for Dynamic Fields* if your queries sort or facet on fields from a dynamic type mapping.
+For example, if a dynamic type mapping indexes a `hotel` collection and your application sorts hotels by `city` or shows a facet on `country`, turn on *DocValues for Dynamic Fields*.
+If your queries only match and score documents on dynamic fields, turn it off to keep your index smaller.
+
+A field that you map explicitly uses its own *Support sorting and faceting* setting.
+For more information, see xref:type-mapping-options.adoc#field[Field Type Mapping Options].
 
 [#type-mappings]
 == Type Mappings and Mappings 
