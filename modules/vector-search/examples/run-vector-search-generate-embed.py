@@ -27,7 +27,7 @@ scope = bucket.scope("color")
 search_index = "color-index"
 try:
     vector = client.embeddings.create(input = [question], model="text-embedding-ada-002").data[0].embedding
-    search_req = search.SearchRequest.create(search.MatchNoneQuery()).with_vector_search(
+    search_req = search.SearchRequest.create(
         VectorSearch.from_vector_query(VectorQuery('embedding_vector_dot', vector, num_candidates=2)))
         # Change the limit value to return more results. Change the fields array to return different fields from your Search index.
     result = scope.search(search_index, search_req, SearchOptions(limit=13,fields=["color", "description"]))
