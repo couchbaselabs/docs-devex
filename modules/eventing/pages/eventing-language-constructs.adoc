@@ -644,11 +644,14 @@ The Eventing Service calls the following JavaScript functions on events like mut
 === OnUpdate Handler
 
 The `OnUpdate` handler is called when you create or modify a document.
-The entry point `OnUpdate(doc, meta)` listens to mutations in the associated source bucket.
+The entry point `OnUpdate(doc, meta, xattrs)` listens to mutations in the associated source bucket.
+The optional `xattrs` argument holds the document's user extended attributes (XATTRs), as an object keyed by XATTR name.
+System XATTRs, whose names start with an underscore (`_`), are not included.
 
 The `OnUpdate` handler has the following limitations:
 
 * If a document is modified several times in a short period of time, the handler calls can merge into a single event due to deduplication.
+For more information, see xref:eventing-faq.adoc#dcp-dedup[Change Capture].
 * You cannot distinguish between a Create and an Update operation.
 
 [source,javascript]
@@ -660,6 +663,19 @@ function OnUpdate(doc, meta) {
   }
 }
 ----
+
+[#onupdate-xattr-only]
+==== XATTR-Only Mutations
+
+A change to a document's XATTRs alone, such as a Sub-Document operation that sets an XATTR, is a mutation in the same way as a change to the document body.
+The document gets a new CAS value and a new sequence number.
+The Eventing Service calls `OnUpdate` for an XATTR-only mutation, even when the document body is unchanged.
+
+To decide whether a mutation needs work, compare the current body in `doc` and the user XATTRs in `xattrs` with the values your Function last processed.
+For example, keep a checksum of `doc` and `xattrs` from <<crc64_call>> in another keyspace, and return early when it matches.
+
+The Eventing Service filters out some mutations before `OnUpdate`, such as a Function's own writes to its source keyspace, including XATTR writes.
+For more information, see xref:eventing-Terminologies.adoc#listen-to-location[Listen to Location].
 
 [#ondelete_handler]
 === OnDelete Handler
