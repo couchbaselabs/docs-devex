@@ -43,7 +43,12 @@ If you kick off multiple index build operations concurrently, then you may somet
 include::example$n1ql-language-reference/build-idx-error.jsonc[]
 ----
 
-To work around this issue, wait for index building to complete (that is, for all indexes to get to the online state), then issue the BUILD INDEX command again.
+The Index Service keeps these index builds and starts them automatically as the builds in progress finish.
+You do not need to issue the BUILD INDEX command again.
+To follow their progress, query `system:indexes`: the `state` of each index changes from `pending` to `building`, and then to `online`.
+
+If an index fails to build for a different reason, BUILD INDEX returns an error stating that the index fails to build.
+Resolve that error, then issue BUILD INDEX for that index again.
 ====
 
 BUILD INDEX is also idempotent.
