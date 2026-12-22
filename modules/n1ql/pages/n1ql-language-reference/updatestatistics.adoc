@@ -102,7 +102,39 @@ For further details, refer to xref:indexes:storage-modes.adoc[Storage Settings].
 == Optimizer Statistics
 
 For each bucket, the `UPDATE STATISTICS` command stores statistics in a collection called `_query` within a scope called `_system`.
-The `_system` scope and its collections, including `_query`, are created automatically when you create a bucket, or when you migrate a bucket from a previous version of Couchbase Server.
+The `_system` scope and its collections, including `_query`, are created automatically when you create a bucket, or when you <<migration,migrate a bucket from a previous version>> of Couchbase Server.
+
+[#migration]
+=== Migration of Optimizer Statistics
+
+In Couchbase Server versions earlier than 7.6, the Query Service stored optimizer statistics in the `N1QL_CBO_STATS` collection, in the `N1QL_SYSTEM_SCOPE` scope of a bucket called `N1QL_SYSTEM_BUCKET`.
+The Query Service created this bucket the first time it stored statistics, so the bucket exists in clusters where statistics have been gathered.
+
+When you upgrade a cluster that has this bucket to version 7.6 or later, the Query Service moves the statistics automatically to the `_system._query` collection of each bucket they describe:
+
+. The migration starts when every node in the cluster runs version 7.6 or later.
+While the cluster has nodes on earlier versions, the statistics stay in `N1QL_SYSTEM_BUCKET`.
+. Each Query node then moves the statistics bucket by bucket.
+. When every bucket is done, the Query Service creates a primary index on each `_system._query` collection that holds statistics, then deletes the `N1QL_SYSTEM_BUCKET` bucket.
+
+While the migration is in progress:
+
+* Statements that read or write optimizer statistics wait until the migration finishes.
+These include queries that the cost-based optimizer plans, `UPDATE STATISTICS` statements, and queries on `system:dictionary`.
+* A backup of Query metadata fails with xref:n1ql:n1ql-language-reference/n1ql-error-codes.adoc[error 7300], `Metadata backup not possible`.
+Wait for the migration to finish, then run the backup again.
+
+The deletion of `N1QL_SYSTEM_BUCKET` is expected.
+The Query Service deletes the bucket, and the cluster logs record this as a bucket deletion.
+Each Query node sends its own request, so the deletion can appear in the logs more than once, and requests after the first return a 404 status.
+
+To follow the migration, look in `query.log` on each Query node for lines that start with `CBO stats migration:`.
+
+* `CBO stats migration: End migration of all buckets` means the migration has finished.
+* `CBO stats migration: Already done` appears when the Query Service starts after the migration has finished.
+* `CBO stats migration: Migration is not complete, please restart node` means that statistics remain to be moved.
+xref:install:startup-shutdown.adoc[Restart Couchbase Server] on that node.
+If the node logs this message again, contact Couchbase Support.
 
 === Security for Optimizer Statistics
 
