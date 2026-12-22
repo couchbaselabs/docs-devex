@@ -162,14 +162,34 @@ When using the `request_plus` consistency mode, the Query Service ensures that t
 
 You can specify the scan consistency via the {query-preferences}[run-time preferences] in the Query Workbench, or by setting the {scan_consistency}[scan_consistency] request-level parameter.
 
-[[index-snapshots]]
+[#index-snapshots]
 == Index Snapshots
 
-Couchbase Server maintains one or more index snapshots on disk, to permit rapid recovery if nodes fail.
-In cases where recovery requires an Index Service node to be restarted, the node's indexes are rebuilt from the snapshots retained on disk.
+The Index Service takes 2 kinds of snapshot of each index:
 
-By default, two index snapshots are stored on disk.
-You can change index snapshot settings via the {index-storage-settings-via-cli}[CLI] or the {index-settings-via-rest}[REST API].
+* An in-memory snapshot is a consistent view of the index that index scans read.
+Each new in-memory snapshot makes the mutations indexed since the previous snapshot available to queries.
+
+* A disk snapshot, also called a recovery point, is a consistent copy of the index saved on disk.
+Disk snapshots let the Index Service recover an index without rebuilding it.
+
+The Index Service takes a snapshot only at a snapshot boundary in the {database-change-protocol}[DCP] stream of mutations it receives from the Data Service, so each snapshot matches a point in the Data Service's history.
+
+In Couchbase Server Enterprise Edition, for indexes that use standard or memory-optimized storage, the Index Service by default:
+
+* Takes an in-memory snapshot about every 10 milliseconds, once the index is built.
+
+* Takes a disk snapshot every 10 minutes, including while it builds an index for the first time.
+A memory-optimized index on an Ephemeral bucket has no disk snapshots.
+
+* Keeps the 2 most recent disk snapshots of each index.
+While a Data Service replica is behind the active copy of its data, the Index Service keeps up to 4, so that after a {failover}[failover] the index can roll back to a snapshot instead of being rebuilt.
+See <<index-rollback-after-failover>>.
+
+When an Index Service node restarts, each index that has disk snapshots opens the most recent of them.
+The Index Service then requests the mutations made since that snapshot from the Data Service, and applies them to bring the index up to date.
+
+In Couchbase Server Community Edition, you can change the snapshot intervals and the number of disk snapshots kept for standard indexes via the {index-storage-settings-via-cli}[CLI] or the {index-settings-via-rest}[REST API].
 
 [[index-rollback]]
 == Index Rollback
