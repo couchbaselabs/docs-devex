@@ -291,7 +291,37 @@ In this case there is a double set of parentheses, as the subquery is the only i
 
 <2> The `RAW` keyword forces the subquery to return a flattened array of strings, each of which refers to an index name.
 
-Note that it is only possible to kick off all deferred builds in a single collection -- it is not possible to kick off all deferred builds in all collections in all scopes within a bucket.
+The subquery finds the deferred builds in a single collection.
+To kick off the deferred builds in every collection, see <<ex-build-idx-gen>>.
+====
+
+[[ex-build-idx-gen]]
+.Generate statements to build all deferred indexes
+====
+Generate a `BUILD INDEX` statement for each keyspace where you can see deferred indexes, across all buckets, scopes, and collections.
+
+[source,sqlpp]
+----
+include::example$n1ql-language-reference/build-idx-gen.n1ql[]
+----
+
+If the indexes from <<ex-create-idx-defer>> are still deferred, the query returns a statement for the `landmark` collection.
+
+.Results
+[source,json]
+----
+include::example$n1ql-language-reference/build-idx-gen.jsonc[]
+----
+
+<1> For an index on a collection, `CONCAT2()` joins the bucket, scope, and collection names with dots.
+An index whose keyspace is a bucket has no `bucket_id` or `scope_id`.
+For these indexes, `bid` is missing, and the xref:n1ql:n1ql-language-reference/condfununknown.adoc#nvl2[NVL2()] function returns the bucket name on its own as the keyspace.
+
+<2> For each keyspace, the xref:n1ql:n1ql-language-reference/aggregatefun.adoc#array_agg[ARRAY_AGG()] function gathers the names of the deferred indexes into an array.
+The `ENCODE_JSON()` and `REPLACE()` functions turn this array into text such as `['ix1','ix2']`, which each generated statement uses as its index term.
+
+Run each generated statement in turn.
+To spread the load on the Index Service, check the state of the indexes in `system:indexes` before you run the next statement.
 ====
 
 [[ex-check-idx-online]]
