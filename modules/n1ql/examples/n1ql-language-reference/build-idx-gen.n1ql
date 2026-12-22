@@ -1,0 +1,9 @@
+SELECT RAW CONCAT("BUILD INDEX ON ", k, "(", REPLACE(ENCODE_JSON(inames), '"', "'"), ");")
+FROM system:indexes AS s
+LET bid = CONCAT("`", s.bucket_id, "`"),
+    sid = CONCAT("`", s.scope_id, "`"),
+    kid = CONCAT("`", s.keyspace_id, "`"),
+    k = NVL2(bid, CONCAT2(".", bid, sid, kid), kid) -- <1>
+WHERE s.namespace_id = "default" AND s.state = "deferred"
+GROUP BY k
+LETTING inames = ARRAY_AGG(s.name); -- <2>
