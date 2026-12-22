@@ -462,6 +462,113 @@ include::n1ql-rest-admin:index.adoc[tag=Logging_Parameters_Plan]
 
 include::n1ql-rest-admin:index.adoc[tag=Logging_Parameters_Plan_Pairs]
 
+[#n1ql-feat-ctrl-bits]
+== N1QL Feature Controller
+
+// NOTE: It really is called the N1QL Feature Controller.
+// Don't change it to {sqlpp} until the name of the feature changes.
+
+The N1QL Feature Controller setting is a bitmask.
+Each bit controls a Query Service feature.
+For most bits, setting the bit turns the feature off; the following table notes where setting a bit turns a feature on.
+The default value is `76` (hex `0x4C`).
+Keep the default bits set.
+
+You can get or set the N1QL Feature Controller at the cluster level or the node level.
+For the methods and the name of the option in each, see xref:indexes:query-without-index.adoc#n1ql-feat-ctrl[How to get or set the N1QL Feature Controller].
+You must have administrator privileges to change this setting.
+
+The following table lists the bits that you can change.
+For any other bit, contact Couchbase technical support before you change it.
+
+[#n1ql-feat-ctrl-bit-table]
+.N1QL Feature Controller Bits
+[options="header", cols="1a,1a,4a"]
+|===
+| Hex | Decimal | Effect when the bit is set
+
+| `0x4000`
+| `16384`
+| Sequential scans are off.
+For details, see xref:indexes:query-without-index.adoc[].
+
+| `0x800000`
+| `8388608`
+| Prepared statements are reprepared when an index changes.
+This bit is clear by default: set it to turn the feature on.
+When the bit is set, `disabledFeatures` lists it as `Ignore indexer metadata changes for prepared statements`.
+For details, see xref:n1ql:n1ql-language-reference/prepare.adoc#auto-reprepare-index[Automatic Reprepare on Index Changes].
+
+| `0x1000000`
+| `16777216`
+| Natural language requests are off.
+A request that uses the <<natural,natural>> request-level parameter or a xref:n1ql:n1ql-language-reference/using-ai.adoc[USING AI] statement fails with error 19222, `Natural language request processing is disabled.`
+To use natural language requests, clear this bit.
+|===
+
+[#n1ql-feat-ctrl-change-bits]
+=== Set or Clear a Bit
+
+To change a bit without changing the others:
+
+. Get the current value of the N1QL Feature Controller.
+
+. Calculate the new value:
++
+* To set the bit, find the result of a bitwise OR operation on the current value and the bit.
+* To clear the bit, find the result of a bitwise AND operation on the current value and the bitwise NOT of the bit.
+
+. Set the N1QL Feature Controller to the resulting value.
+
+To change several bits at once, apply each bit in turn to the same value.
+
+.Set Two Bits
+====
+Assuming that the current value of the N1QL Feature Controller is `76`, the following command turns natural language requests off and turns on repreparation when an index changes:
+
+.OR operations
+[source,sh]
+----
+echo $(( 76 | 16777216 | 8388608 ))
+----
+
+.Result
+[source,console]
+----
+25165900
+----
+
+Set the N1QL Feature Controller to `25165900`, using any of the methods described in xref:indexes:query-without-index.adoc#n1ql-feat-ctrl[How to get or set the N1QL Feature Controller].
+====
+
+.Clear a Bit
+====
+Assuming that the current value of the N1QL Feature Controller is `25165900`, the following command turns natural language requests back on:
+
+.AND NOT operation
+[source,sh]
+----
+echo $(( 25165900 & ~16777216 ))
+----
+
+.Result
+[source,console]
+----
+8388684
+----
+
+Set the N1QL Feature Controller to `8388684`.
+====
+
+[#n1ql-feat-ctrl-check]
+=== Check Which Features Are Off
+
+To see which features are off for a request, set the <<controls_req,controls>> request-level parameter to `true`.
+The `controls` object in the response contains:
+
+* `n1ql_feat_ctrl`: the N1QL Feature Controller value for the request, in hex.
+* `disabledFeatures`: an array of the set bits, each with its feature name and its bit in hex.
+
 [#section_nnj_sjk_k1b]
 == Request-Level Parameters
 
