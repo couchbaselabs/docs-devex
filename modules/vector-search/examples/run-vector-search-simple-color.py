@@ -21,7 +21,7 @@ bucket = cluster.bucket("color-vector-sample")
 scope = bucket.scope("color")
 search_index = "color-index"
 try:
-    search_req = search.SearchRequest.create(search.MatchNoneQuery()).with_vector_search(
+    search_req = search.SearchRequest.create(
         VectorSearch.from_vector_query(VectorQuery('colorvect_l2', vector, num_candidates=3)))
         # Change the limit value to return more results. Change the fields array to return different fields from your Search index.
     result = scope.search(search_index, search_req, SearchOptions(limit=13,fields=["color", "id"]))
