@@ -25,6 +25,7 @@ See xref:learn:buckets-memory-and-storage/buckets.adoc[Buckets].
 
 Memory-optimized index storage allows high-speed maintenance and scanning, since the index is kept fully in memory at all times.
 A snapshot of the index is maintained on disk, to permit rapid recovery if node failures are experienced.
+For a memory-optimized index on an Ephemeral bucket, no snapshot is saved on disk.
 To be consistently beneficial, memory-optimized index storage requires that all nodes running the Index Service have a memory quota sufficient for the number and size of their resident indexes, and for the frequency with which the indexes will be updated and scanned.
 
 Memory-optimized index storage may be less suitable for nodes where memory is constrained, since whenever the Index Service memory quota is exceeded, indexes on the node can neither be updated nor scanned.
@@ -51,6 +52,7 @@ Without memory, such requested deletions cannot themselves be processed.
 
 In cases where recovery requires an Index Service node to be restarted, the node's resident memory-optimized indexes are rebuilt from the snapshots retained on disk.
 Following the node's restart, these indexes remain in the `Warmup` state until all information has been read into memory: then, final updates are made with the indexes in `Active` state.
+A memory-optimized index on an Ephemeral bucket has no snapshot on disk: instead, it's rebuilt from the data in the bucket.
 Once a rebuilt index is available, queries with `consistency=request_plus` or `consistency=at_plus` fail, if the specified timestamp exceeds the last timestamp processed by given index. footnote:[In fact, queries in this case wait for a consistent snapshot to be available and time out, rather than fail immediately.]
 However, queries with `consistency=unbounded` execute normally.
 For information on these settings, see xref:services-and-indexes/indexes/index-replication.adoc[Index Availability and Performance].
@@ -63,6 +65,8 @@ The performance of standard index storage depends on overall I/O performance.
 
 In Couchbase Server version 7.0.2 and later, standard index storage supports indexes for both Couchbase buckets and Ephemeral buckets.
 This applies both to Couchbase Server Enterprise Edition and to Couchbase Server Community Edition.
+A standard index on an Ephemeral bucket is saved on disk, in the same way as a standard index on a Couchbase bucket.
+Any index on an Ephemeral bucket reflects the data in the bucket: if the bucket loses its data, for example when the Data Service restarts, the index loses that data too.
 See xref:learn:buckets-memory-and-storage/buckets.adoc[Buckets].
 
 The standard global secondary index uses a B-Tree index and keeps the optimal working set of data in the buffer.
