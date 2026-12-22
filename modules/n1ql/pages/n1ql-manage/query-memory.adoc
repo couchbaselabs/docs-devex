@@ -1,0 +1,280 @@
+= Manage Query Memory
+:page-topic-type: concept
+:page-toclevels: 2
+:keywords: query, memory, memory quota, node quota, document memory, garbage collection
+:description: Limit how much document memory one request and all requests on a Query node can use, and set the soft memory limit that guides the Query Service's garbage collector.
+
+// Cross-references
+:query-settings: xref:n1ql:n1ql-manage/query-settings.adoc
+:monitoring: xref:n1ql:n1ql-manage/monitoring-n1ql-query.adoc
+:n1ql-rest-api-admin: xref:n1ql-rest-admin:index.adoc
+:n1ql-rest-api-query: xref:n1ql-rest-query:index.adoc
+
+[abstract]
+{description}
+
+[#overview]
+== Overview
+
+The Query Service gives you 3 memory controls, set by 3 settings:
+
+* A <<per-request-memory-quota,per-request memory quota>>, which stops any single request that uses too much document memory.
+* A <<soft-memory-limit,soft memory limit>> for each Query node, which tells the garbage collector how much memory the Query Service should aim to stay under.
+* A <<node-wide-document-memory-pool,node-wide document memory pool>>, which limits the document memory that all requests on a Query node can use together.
+
+[#document-memory]
+=== Document Memory
+
+The per-request memory quota and the node-wide document memory pool limit document memory.
+Document memory is the memory that a request uses to hold documents and the values it computes from them while it runs.
+A document held in memory is decoded, so it takes more memory than its stored form.
+
+Document memory does not include the stack, the operators, or other working memory that a request uses.
+It's not the same as the memory use that the operating system reports for the Query Service process.
+
+The Query Service runs a request's operators in parallel.
+The document memory that a request uses at any moment depends on how those operators interleave, so the figure for the same statement can vary between runs.
+Leave headroom when you choose a quota.
+
+[#settings]
+=== Settings
+
+Set each control at the cluster level, so that every Query node gets the same value, or at the node level.
+The per-request memory quota can also be set for a single request.
+For the syntax, see {query-settings}[Configure Queries].
+
+The per-request memory quota is a setting of its own.
+The node quota sets both the soft memory limit and the size of the node-wide document memory pool.
+The node quota value percent sets what share of the node quota the node-wide document memory pool gets.
+
+.Memory settings
+[cols="2,2,2,1,1"]
+|===
+| Setting | Cluster-Level Name | Node-Level Name | Request-Level Name | Default
+
+| Per-request memory quota (MiB)
+| {query-settings}#queryMemoryQuota[queryMemoryQuota]
+| {query-settings}#memory-quota-srv[memory-quota]
+| {query-settings}#memory_quota_req[memory_quota]
+| `0` (no quota)
+
+| Node quota (MiB)
+| {query-settings}#queryNodeQuota[queryNodeQuota]
+| {query-settings}#node-quota[node-quota]
+| N/A
+| `0`
+
+| Node quota value percent (%)
+| {query-settings}#queryNodeQuotaValPercent[queryNodeQuotaValPercent]
+| {query-settings}#node-quota-val-percent[node-quota-val-percent]
+| N/A
+| `67`
+|===
+
+[IMPORTANT]
+====
+In the Memory Quotas panel of the Couchbase Server Web Console, the Query value is the node quota.
+In the response from `/pools/default`, the `queryMemoryQuota` field is also the node quota.
+
+In the Query Settings REST API, `queryMemoryQuota` is the per-request memory quota.
+To set the node quota with the Query Settings REST API, use `queryNodeQuota`.
+
+For the Web Console panel, see xref:manage:manage-settings/general-settings.adoc#memory-quotas[Memory Quotas].
+====
+
+[#per-request-memory-quota]
+== Per-Request Memory Quota
+
+The per-request memory quota is the most document memory that a single request can use.
+When a request's document memory goes over its quota, the request stops with error 5500:
+
+----
+Request has exceeded memory quota
+----
+
+The error message also gives the memory in use and the limit, in bytes.
+
+The quota a request gets depends on the node-level `memory-quota` setting and the request-level `memory_quota` parameter:
+
+* If the node-level setting is `0`, the request gets the value of its `memory_quota` parameter.
+If that's also `0`, the request has no quota.
+* If the node-level setting is greater than `0` and the `memory_quota` parameter is `0`, the request gets the node-level value.
+* If both are greater than `0`, the request gets the lower value.
+
+A request can lower the quota that the node sets, but cannot raise it or remove it.
+A `memory_quota` of `0` on a request means the request takes the node's quota.
+
+Within a transaction, the per-request memory quota also limits the memory used for the transaction's delta table and transaction log.
+This tracking is approximate.
+
+[#soft-memory-limit]
+== Soft Memory Limit
+
+The Query Service sets a soft memory limit for the whole Query Service process on each node.
+The garbage collector uses it as a target: as the process's memory use gets close to the soft memory limit, the garbage collector runs more often to stay below it.
+The soft memory limit is not a hard limit, and the process's memory use can go above it.
+
+Garbage collection uses CPU.
+If the soft memory limit is close to what the Query Service needs for its workload, the garbage collector runs often, and the Query Service uses more CPU.
+Set the node quota so that the normal workload stays well below it.
+
+The node quota sets the soft memory limit, within these bounds:
+
+* *Maximum*: 90% of the host's total memory.
+On a host with more than 80{nbsp}GiB of memory, where 10% of memory is more than 8{nbsp}GiB, the maximum is the host's total memory minus 8{nbsp}GiB.
+A node quota above the maximum is lowered to the maximum.
+
+* *Minimum*: 1{nbsp}GiB, or 512{nbsp}MiB for each CPU available to the Query Service, whichever is larger.
+A node quota below the minimum is raised to the minimum.
+For example, on a node with 8 CPUs, the minimum is 4{nbsp}GiB.
+
+If the minimum is larger than the maximum, the maximum applies.
+
+When the node quota is `0`, the soft memory limit is the maximum.
+
+When the Query Service changes the soft memory limit, it writes the new limit to `query.log`.
+The message starts with `Soft memory limit:`, and ends with `(NODE QUOTA - LIMITED)` when the node quota was raised or lowered to fit the bounds.
+
+The bounds apply only to the soft memory limit.
+The node-wide document memory pool is sized from the node quota as you set it.
+
+[#node-wide-document-memory-pool]
+== Node-Wide Document Memory Pool
+
+When the node quota is greater than `0`, the Query Service limits the document memory that all requests on the node can use together.
+This limit is the node-wide document memory pool, or the pool for short.
+When the node quota is `0`, there is no pool.
+
+The size of the pool is:
+
+----
+node quota × node quota value percent ÷ 100
+----
+
+The result is in MiB, rounded down.
+If the node quota value percent is `0`, the pool is the whole node quota.
+
+[#reservations]
+=== Reservations and Growth
+
+The Query Service reserves 1{nbsp}MiB of the pool for each servicer.
+The number of servicers is the sum of the {query-settings}#servicers[servicers] and {query-settings}#plus-servicers[plus-servicers] settings.
+If the pool is smaller than the reservations, the pool is raised to the size of the reservations.
+
+Each request starts with 1{nbsp}MiB of document memory from the reservations.
+When the request needs more, it takes more from the pool, at least 1{nbsp}MiB at a time.
+When the pool has no more memory to give, the request stops with error 5600:
+
+----
+Query node has run out of memory
+----
+
+The error message also gives the pool's memory in use and its size, in bytes.
+
+A request keeps the memory it has taken from the pool until it ends.
+Then the Query Service returns the memory to the pool, apart from the 1{nbsp}MiB reservation.
+
+When you change the node quota, the node quota value percent, `servicers`, or `plus-servicers`, the Query Service recalculates the pool and the reservations straight away.
+
+[#example-calculate-the-pool]
+=== Example: Calculate the Pool
+
+These examples use a Query node with 8 CPUs, 64{nbsp}GiB of memory, and the default servicers.
+By default, `servicers` is 4 times the number of CPUs and `plus-servicers` is 16 times the number of CPUs, so the node has 32 + 128 = 160 servicers and reserves 160{nbsp}MiB.
+
+.A node quota too small for the servicers
+====
+The node quota is 10{nbsp}MiB and the node quota value percent is 67.
+
+* Pool: 10 × 67 ÷ 100 = 6{nbsp}MiB, which is less than the 160{nbsp}MiB of reservations, so the pool is raised to 160{nbsp}MiB.
+* Memory free for requests to grow into: 160 − 160 = 0{nbsp}MiB.
+Any request that needs more than its 1{nbsp}MiB reservation fails with error 5600.
+* Soft memory limit: 10{nbsp}MiB is below the minimum of 4{nbsp}GiB, so the soft memory limit is 4{nbsp}GiB.
+====
+
+.A node quota with room to grow
+====
+The node quota is 16384{nbsp}MiB (16{nbsp}GiB) and the node quota value percent is 67.
+
+* Pool: 16384 × 67 ÷ 100 = 10977{nbsp}MiB.
+* Memory free for requests to grow into: 10977 − 160 = 10817{nbsp}MiB.
+* Soft memory limit: 16{nbsp}GiB, which is within the bounds of 4{nbsp}GiB and 57.6{nbsp}GiB (90% of 64{nbsp}GiB).
+====
+
+[#use-both-limits]
+== Use the Per-Request Memory Quota and the Pool Together
+
+When a request needs more document memory, the Query Service first takes it from the pool, if the node has a pool, and then checks the request against its per-request memory quota.
+If a single step takes a request over both limits, the request stops with error 5500.
+
+With both limits set, the most document memory that all requests on a node can use is the smaller of:
+
+* The number of servicers, `servicers` + `plus-servicers`, multiplied by the per-request memory quota.
+* The size of the pool.
+
+In the second example above, with a per-request memory quota of 256{nbsp}MiB, the first figure is 160 × 256 = 40960{nbsp}MiB, so the pool of 10977{nbsp}MiB is the limit.
+
+Use each limit for a different job:
+
+* Set a per-request memory quota to stop a single large request from using memory that other requests need.
+* Set a node quota to keep the total document memory on the node in bounds, and to set the soft memory limit.
+
+[#monitor-memory-use]
+== Monitor Memory Use
+
+The Query Service tracks a request's document memory when the request has a per-request memory quota, when the node quota is greater than `0`, or when xref:n1ql:n1ql-manage/query-awr.adoc[Automatic Workload Repository (AWR)] is active.
+
+For each tracked request, the {n1ql-rest-api-query}#Metrics[metrics] in the response include:
+
+* `usedMemory`: the peak document memory that the request used, in bytes.
+* `sessionMemory`: the document memory that the request took from its reservation and the pool, in bytes.
+This appears only when the node quota is greater than `0`.
+
+The {monitoring}#sys-active-req[system:active_requests] and {monitoring}#sys-completed-req[system:completed_requests] catalogs show the same `usedMemory` and `sessionMemory` fields, and the request's `memoryQuota` in bytes.
+
+When the request's xref:n1ql:n1ql-manage/query-settings.adoc#controls_req[controls] parameter is `true` and the request sets `memory_quota`, the `controls` section of the response shows the value that the request sent, as `memoryQuota`.
+For the quota that the request ran with, see `memoryQuota` in system:active_requests or system:completed_requests.
+
+{monitoring}#vitals[System vitals] include these memory fields for the Query node:
+
+[cols="1,3"]
+|===
+| Field | Description
+
+| `host.memory.quota`
+| The node quota, in bytes.
+
+| `host.memory.value_quota`
+| The size of the pool, in bytes.
+
+| `node.memory.usage`
+| The document memory in use from the pool, including the servicer reservations, in bytes.
+When the node quota is `0`, it shows the servicer reservations.
+
+| `process.memory.usage`
+| The Query Service's memory use as a percentage of the node quota.
+When the node quota is `0`, it's a percentage of half the host's total memory.
+|===
+
+[#garbage-collection]
+== Garbage Collection
+
+Every 30 seconds, the Query Service checks when the garbage collector last ran.
+If it has not run in the last 30 seconds, the Query Service runs it.
+If less than 25% of the host's memory is free, the Query Service also returns as much free memory as it can to the operating system.
+
+You can also run the garbage collector on a Query node with the Admin REST API:
+
+* {n1ql-rest-api-admin}#get_gc[GET /admin/gc] runs the garbage collector.
+* {n1ql-rest-api-admin}#post_gc[POST /admin/gc] runs the garbage collector and returns freed memory to the operating system.
+
+Both need credentials with the `cluster.admin!write` privilege, such as Full Admin, and both write a message to `query.log`.
+Garbage collection uses CPU, so run it on demand only when you need to.
+
+[#related-links]
+== Related Links
+
+* For the memory settings and how setting levels interact, see {query-settings}[Configure Queries].
+* For system vitals and request catalogs, see {monitoring}[Monitor Queries].
+* For request metrics, see the {n1ql-rest-api-query}[Query Service REST API].
+* For the garbage collector endpoints, see the {n1ql-rest-api-admin}[Admin REST API].
