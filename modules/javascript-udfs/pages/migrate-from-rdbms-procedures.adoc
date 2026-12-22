@@ -1,0 +1,413 @@
+= Migrate Stored Procedures to JavaScript Functions
+:description: Rewrite PL/SQL and T-SQL stored procedures and functions as JavaScript user-defined functions that run {sqlpp} statements.
+:page-topic-type: guide
+:page-toclevels: 2
+
+[abstract]
+{description}
+
+A JavaScript user-defined function holds the procedural logic that a stored procedure holds in Oracle or SQL Server: variables, conditions, loops, error handling and transactions around {sqlpp} statements.
+The common parts of a PL/SQL or T-SQL procedure have equivalents in JavaScript or {sqlpp}.
+
+To move your schema and data from a relational database, see xref:tutorials:migration-tutorial-capella/sql-migration-tutorial-capella.adoc[].
+
+[#before-you-begin]
+== Before You Begin
+
+include::guides:partial$before-you-begin.adoc[tag=body]
+
+The examples use a scope named `hr` in the `travel-sample` bucket, with employee and department documents modeled on the classic `emp` and `dept` tables.
+
+. Run the following statements in the Query tab or the `cbq` shell to create the `hr` scope, its collections and indexes, and the documents:
++
+[source,sqlpp]
+----
+include::example$migrate-setup.n1ql[]
+----
+
+. Set the query context to `travel-sample`.`hr`.
+Each function in the examples is then created as a scoped function in the `hr` scope, and its {sqlpp} statements use the collections in that scope.
+In the `cbq` shell, run `\set -query_context 'travel-sample.hr';`.
+In the Query tab, use the query context lists in the Query Editor.
+For more information, see xref:n1ql:n1ql-intro/queriesandresults.adoc#query-context[Query Context].
+
+To create scoped JavaScript functions, you need the permissions listed in xref:n1ql:n1ql-language-reference/createfunction.adoc[CREATE FUNCTION].
+
+Each example creates a {sqlpp} managed JavaScript function: the `CREATE FUNCTION` statement holds the JavaScript code as a string, so you do not need to upload a library.
+Because the code is in a double-quoted string, the JavaScript uses single quotes for its own strings.
+To share code between several functions, put it in a JavaScript library instead.
+For more information, see xref:guides:javascript-udfs.adoc#sqlpp-managed-javascript-functions[] and xref:guides:create-javascript-library.adoc[].
+
+[#procedures-functions-and-packages]
+== Procedures, Functions and Packages
+
+Every stored routine becomes a JavaScript user-defined function.
+How you run the function depends on whether it changes data.
+
+[cols="2,2,3",options="header"]
+|===
+| PL/SQL | T-SQL | JavaScript function
+
+| Procedure that changes data, called with `EXEC` or from a block
+| Procedure, called with `EXEC`
+| A function that you run with `EXECUTE FUNCTION`.
+See <<example-cursor-loop>>.
+
+| Function that reads data, called in a `SELECT` statement
+| Scalar function, called in a `SELECT` statement
+| A function that you call in an expression, such as the projection or `WHERE` clause of a `SELECT` statement.
+In an expression, the function runs read-only.
+See <<example-function-in-query>>.
+
+| Package of related procedures and functions
+| Schema holding related procedures
+| A JavaScript library holding the functions, with a {sqlpp} user-defined function for each function you call.
+See xref:guides:create-javascript-library.adoc[].
+
+| Schema that owns the procedure
+| Schema, such as `dbo`, that owns the procedure
+| A scoped function, created in the scope that holds the collections it uses, or a global function.
+See xref:n1ql:n1ql-language-reference/createfunction.adoc#context[Global Functions and Scoped Functions].
+|===
+
+[#map-the-language]
+== Map the Language
+
+The following table maps PL/SQL and T-SQL constructs to their JavaScript and {sqlpp} equivalents.
+
+[cols="2,2,3",options="header"]
+|===
+| PL/SQL | T-SQL | JavaScript function
+
+| `v_total NUMBER := 0;`
+| `DECLARE @Total INT = 0;`
+| `let total = 0;` +
+Variables have no declared type.
+Use `const` for a value that does not change.
+
+| Nested `DECLARE ... BEGIN ... END;` block
+| `BEGIN ... END` block
+| A `{ ... }` block.
+Variables declared with `let` or `const` inside it are local to the block.
+
+| `IF ... THEN ... ELSIF ... ELSE ... END IF;` +
+`CASE`
+| `IF ... ELSE` +
+`CASE`
+| `if ... else if ... else` +
+`switch`, or a {sqlpp} `CASE` expression inside a statement
+
+| `FOR i IN 1..n LOOP`, `WHILE ... LOOP` +
+`EXIT WHEN`
+| `WHILE` +
+`BREAK`, `CONTINUE`
+| `for`, `while` +
+`break`, `continue`
+
+| `CURSOR c1 IS SELECT ...` +
+`OPEN`, `FETCH`, `c1%NOTFOUND`, `CLOSE`
+| `DECLARE c1 CURSOR FOR SELECT ...` +
+`FETCH NEXT`, `@@FETCH_STATUS`, `CLOSE`
+| A single `SELECT` statement, which returns an iterator.
+Loop over it with `for (const row of q)`: the loop ends after the last row.
+Use `break` to stop early.
+Call `q.close()` when you finish with the iterator.
+See <<example-cursor-loop>>.
+
+| `+SELECT COUNT(*) INTO v_total FROM ...+`
+| `+SELECT @Total = COUNT(*) FROM ...+`
+| Run the `SELECT` statement and read the value from the iterator.
+Use `SELECT RAW` to return values rather than objects.
+See <<example-function-in-query>>.
+
+| `INSERT`, `UPDATE`, `DELETE`, `MERGE`
+| `INSERT`, `UPDATE`, `DELETE`, `MERGE`
+| The same {sqlpp} statements inline, plus `UPSERT`.
+In the statement, write a JavaScript variable as `$name`.
+See xref:calling-n1ql-from-javascript.adoc#calling-statements-inline[Calling {sqlpp} Statements Inline].
+
+| `EXECUTE IMMEDIATE stmt USING ...`
+| `EXEC sp_executesql @stmt, @params, ...`
+| `N1QL(stmt, params)`, where `stmt` is a string you build and `params` is an array of positional parameters or an object of named parameters.
+See xref:calling-n1ql-from-javascript.adoc#pass-parameters[].
+
+| Procedure that returns rows through a `SYS_REFCURSOR` `OUT` parameter
+| Procedure that ends with a `SELECT` statement returning a result set
+| Collect the rows in an array and return the array.
+Run the function with `EXECUTE FUNCTION`.
+
+| `IN` parameters
+| Input parameters
+| Function parameters.
+The {sqlpp} user-defined function and the JavaScript function take the same parameters.
+
+| `OUT` and `IN OUT` parameters
+| `OUTPUT` parameters
+| Return an object with a field for each output value.
+See <<example-exception-handling>> and <<example-tsql-transaction>>.
+
+| `RETURN value;` in a function
+| `RETURN value;`
+| `return value;`
+A function can return any JSON value, including an object or array.
+
+| `EXCEPTION WHEN ... THEN`
+| `BEGIN TRY ... END TRY` +
+`BEGIN CATCH ... END CATCH`
+| `try { ... } catch (err) { ... }`
+See <<example-exception-handling>>.
+
+| Named exceptions, such as `DUP_VAL_ON_INDEX` and `NO_DATA_FOUND`
+| Error numbers, such as 2627 for a duplicate key
+| Parse the error with `JSON.parse(err.message)` and check its `cause.key` value, such as `dml.statement.duplicatekey`.
+For a `SELECT` statement that returns no rows, check whether the iterator returned a value.
+
+| `SQLCODE`, `SQLERRM`
+| `ERROR_NUMBER()`, `ERROR_MESSAGE()`
+| The `code` and `message` fields of `JSON.parse(err.message)`.
+See xref:handling-errors-javascript-udf.adoc[].
+
+| `RAISE_APPLICATION_ERROR(-20001, 'message');` +
+`RAISE;`
+| `THROW 50001, 'message', 1;` or `RAISERROR` +
+`THROW;`
+| `throw new Error('message');` +
+`throw err;` to throw the caught error again.
+In a {sqlpp} statement, use the xref:n1ql:n1ql-language-reference/metafun.adoc#abort[ABORT()] function.
+
+| `COMMIT` after a single statement
+| Statements outside an explicit transaction
+| Leave it out.
+Outside a transaction, each {sqlpp} statement saves its changes when it runs.
+Use a transaction when several statements must succeed or fail together.
+
+| `COMMIT`, `ROLLBACK`, `SAVEPOINT`
+| `BEGIN TRANSACTION`, `COMMIT TRANSACTION`, `ROLLBACK TRANSACTION`, `SAVE TRANSACTION`
+| `N1QL('BEGIN WORK')`, `N1QL('COMMIT WORK')`, `N1QL('ROLLBACK WORK')` and `N1QL('SAVEPOINT name')`.
+Start each transaction explicitly with `BEGIN WORK`.
+See xref:calling-n1ql-from-javascript.adoc#start-transaction-in-function[Start a Transaction in a Function].
+
+| `SQL%ROWCOUNT`
+| `@@ROWCOUNT`
+| Add `RETURNING META().id` to the `INSERT`, `UPDATE` or `DELETE` statement and count the rows in the iterator.
+
+| `DBMS_OUTPUT.PUT_LINE`
+| `PRINT`
+| Collect the messages in an array and include it in the function's return value, instead of writing them with `console.log()`.
+
+| `CREATE SEQUENCE`, `seq.NEXTVAL`
+| `IDENTITY` column, `NEXT VALUE FOR`
+| A {sqlpp} sequence, with `NEXT VALUE FOR` in the statement, or `UUID()` for a document key.
+See xref:n1ql:n1ql-language-reference/createsequence.adoc[] and xref:n1ql:n1ql-language-reference/sequenceops.adoc[].
+
+| `%ROWTYPE`, `TABLE OF`, `VARRAY`
+| Temporary tables and table variables
+| JavaScript objects and arrays.
+An iterator row is an object; collect rows with `rows.push(row)`.
+|===
+
+[#example-cursor-loop]
+== Example: Cursor Loop
+
+The following PL/SQL procedure fetches employees from a cursor in salary order, and copies the first `p_count` of them into another table:
+
+[source,sql]
+----
+include::example$migrate-copy-top-earners.plsql[]
+----
+
+The JavaScript function runs a single `SELECT` statement and loops over its results:
+
+[source,sqlpp]
+----
+include::example$migrate-copy-top-earners.n1ql[]
+----
+
+<.> `LIMIT $n` takes the place of the `FOR i IN 1..p_count` bound, and the iterator ending takes the place of `EXIT WHEN c1%NOTFOUND`.
+The `IS NOT MISSING` filter lets the query use the `idx_emp_salary` index.
+<.> The `SELECT` statement returns an iterator, which fetches each result as the loop reads it.
+<.> `UPSERT` writes each row to the `top_earners` collection, keyed by employee number, so you can run the function more than once.
+The procedure's closing `COMMIT` has no equivalent: each statement saves its changes when it runs.
+<.> Close the iterator when the loop is done.
+
+Run the function with `EXECUTE FUNCTION`, because it changes data:
+
+[source,sqlpp]
+----
+include::example$migrate-execute-copy-top-earners.n1ql[]
+----
+
+The function returns the number of employees it copied:
+
+[source,json]
+----
+include::example$migrate-execute-copy-top-earners.jsonc[]
+----
+
+[#example-exception-handling]
+== Example: Exception Handling
+
+The following PL/SQL procedure inserts a department and reports, through an `OUT` parameter, whether the department already existed:
+
+[source,sql]
+----
+include::example$migrate-add-department.plsql[]
+----
+
+The JavaScript function catches the duplicate-key error and returns the status in an object:
+
+[source,sqlpp]
+----
+include::example$migrate-add-department.n1ql[]
+----
+
+<.> The error message is a JSON string.
+Parse it to read the error's `cause`.
+<.> A duplicate key takes the place of `DUP_VAL_ON_INDEX`.
+The function returns a status, so the caller carries on.
+<.> Any other error is thrown again, as `RAISE` does in the `WHEN OTHERS` handler.
+
+Run the function:
+
+[source,sqlpp]
+----
+include::example$migrate-execute-add-department.n1ql[]
+----
+
+The first time, the function adds the department:
+
+[source,json]
+----
+include::example$migrate-execute-add-department.jsonc[]
+----
+
+Run it again, and the function reports that the department exists:
+
+[source,json]
+----
+include::example$migrate-execute-add-department-again.jsonc[]
+----
+
+For more ways to handle errors, see xref:handling-errors-javascript-udf.adoc[].
+
+[#example-tsql-transaction]
+== Example: T-SQL Procedure with a Transaction
+
+The following T-SQL procedure moves an employee to another department and updates the headcount of both departments in a single transaction.
+It returns the employee's previous department in an `OUTPUT` parameter:
+
+[source,sql]
+----
+include::example$migrate-transfer-employee.tsql[]
+----
+
+The JavaScript function starts the transaction, and commits it or rolls it back:
+
+[source,sqlpp]
+----
+include::example$migrate-transfer-employee.n1ql[]
+----
+
+<.> `BEGIN WORK` takes the place of `BEGIN TRANSACTION`.
+<.> Read the result and close the iterator.
+`COMMIT WORK` closes any iterator left open.
+See xref:calling-n1ql-from-javascript.adoc#iterators-and-transactions[Iterators and Transactions].
+<.> `throw` takes the place of `THROW 50001`.
+<.> `COMMIT WORK` takes the place of `COMMIT TRANSACTION`.
+<.> The returned object takes the place of the `OUTPUT` parameter.
+<.> The `catch` block takes the place of `BEGIN CATCH`: it rolls back the transaction and throws the error again, as `THROW;` does.
+The inner `try` keeps the original error if the rollback also returns an error, and takes the place of `IF @@TRANCOUNT > 0`.
+
+Run the function outside a transaction, because it starts its own.
+To run a function inside a transaction that the caller starts, see xref:calling-n1ql-from-javascript.adoc#run-function-in-transaction[Run a Function Inside a Transaction].
+
+Run the function with `EXECUTE FUNCTION`:
+
+[source,sqlpp]
+----
+include::example$migrate-execute-transfer-employee.n1ql[]
+----
+
+The function returns the employee's previous and new departments:
+
+[source,json]
+----
+include::example$migrate-execute-transfer-employee.jsonc[]
+----
+
+For more about transactions in functions, see xref:calling-n1ql-from-javascript.adoc#start-transaction-in-function[Start a Transaction in a Function].
+
+[#example-function-in-query]
+== Example: Function Called in a Query
+
+The following PL/SQL function counts the employees in a department, and a `SELECT` statement calls it for each department:
+
+[source,sql]
+----
+include::example$migrate-total-employees.plsql[]
+----
+
+The JavaScript function reads the count from a `SELECT RAW` statement:
+
+[source,sqlpp]
+----
+include::example$migrate-total-employees.n1ql[]
+----
+
+<.> `+SELECT RAW COUNT(*)+` returns a single number, which takes the place of `+SELECT COUNT(*) INTO v_total+`.
+
+Call the function in a `SELECT` statement, as you would in PL/SQL:
+
+[source,sqlpp]
+----
+include::example$migrate-select-total-employees.n1ql[]
+----
+
+After the earlier examples, the results are:
+
+[source,json]
+----
+include::example$migrate-select-total-employees.jsonc[]
+----
+
+The following query returns an error, because `copyTopEarners()` runs an `UPSERT` statement, and a function called in an expression runs read-only:
+
+[source,sqlpp]
+----
+include::example$migrate-select-side-effect.n1ql[]
+----
+
+Run a function that changes data with `EXECUTE FUNCTION`, as in <<example-cursor-loop>>.
+See xref:calling-n1ql-from-javascript.adoc#side-effects[Side Effects].
+
+[#limits-and-differences]
+== Limits and Differences
+
+[cols="1,2",options="header"]
+|===
+| Area | What to do
+
+| Run time
+| A function runs for up to the request timeout, and for at most 2 minutes.
+Split a long batch job into several calls, each of which processes part of the data.
+
+| Nested calls
+| A function can call another function, through `EXECUTE FUNCTION` or in an expression, to a depth of 128 calls.
+Recursion inside a single JavaScript function does not count towards this depth.
+
+| Package state
+| Declare all variables inside the function.
+Keep values that must last between calls in a document, and read them at the start of each call.
+See xref:javascript-functions-with-couchbase.adoc[].
+|===
+
+[#see-also]
+== See Also
+
+* xref:guides:javascript-udfs.adoc[]
+* xref:javascript-functions-with-couchbase.adoc[]
+* xref:calling-n1ql-from-javascript.adoc[]
+* xref:handling-errors-javascript-udf.adoc[]
+* xref:n1ql:n1ql-language-reference/createfunction.adoc[]
+* xref:n1ql:n1ql-language-reference/execfunction.adoc[]
+* xref:guides:transactions.adoc[]
