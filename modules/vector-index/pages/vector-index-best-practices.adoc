@@ -37,12 +37,24 @@ For Composite Vector indexes, tests show that increasing `nList` beyond the defa
 However, it does improve the queries per second (QPS) that the index can handle.
 It also lowers the latency of queries that use the index.
 
+The gain comes from searching fewer vectors.
+A larger `nList` splits the same vectors into more, smaller centroids.
+A query that probes the same number of centroids (see <<nprobes>>) then compares the search vector with fewer vectors.
+Smaller centroids also make it more likely that some of the closest vectors belong to a centroid the query does not probe, which lowers recall accuracy.
+Raising `nProbes` to recover recall gives back some of the QPS and latency gain.
+A larger `nList` also costs memory and training data.
+The index keeps every centroid in memory, so its memory use grows with `nList`.
+Training needs at least as many vectors as there are centroids.
+If the training sample has fewer vectors than the `nList` value, index training fails.
+
 Hyperscale Vector indexes tend to perform better with larger centroids (smaller `nList` values).
 This performance gain has to be balanced against the possibility of increased disk I/O due to centroids having more vectors associated with them.
 
 *Recommendation:* The best practice for the `nList` depends on your vector index type:
 
-* If you find that your Composite Vector index query throughput and latency is not meeting your needs, you can try rebuilding the index with a larger `nList` value. 
+* If you find that your Composite Vector index query throughput and latency is not meeting your needs, you can try rebuilding the index with a larger `nList` value.
+Increase it in steps rather than setting it as high as possible, and check recall after each step (see <<recall-accuracy>>).
+If recall drops below what you need, increase `nProbes` or return to a smaller `nList`.
 
 * For Hyperscale Vector indexes, decrease the `nList` value if your working dataset fits into the bucket's memory quota.
 You can also try decreasing the `nList` value if you have fast storage such as NVME connected to a high-speed PCIe interface.
