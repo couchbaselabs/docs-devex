@@ -1,0 +1,184 @@
+= Quick Start: Search Vectors with a Hyperscale Vector Index
+:page-topic-type: tutorial
+:page-ui-name: {ui-name}
+:page-product-name: {product-name}
+:description: Load sample data that already contains vectors, create a Hyperscale Vector index, and run a vector similarity search, all in {sqlpp}.
+:page-toclevels: 2
+
+[abstract]
+{description}
+The sample data includes a precomputed vector for the search question, so you do not need an embedding model or an API key.
+
+[#before-you-begin]
+== Before You Begin
+
+You need:
+
+* A Couchbase {product-name} 8.0 or later cluster with the Data, Query, and Index Services.
+* An account that can create buckets, collections, and indexes, such as a Full Admin account.
+For the full list of requirements, see the prerequisites in xref:vector-index:hyperscale-vector-index.adoc[].
+* A way to run {sqlpp} statements, such as the xref:tools:query-workbench.adoc[Query Workbench] in the {ui-name} or the xref:n1ql:n1ql-intro/cbq.adoc[cbq shell].
+
+[#load-data]
+== Load the Sample Data
+
+The sample data is a set of 153 colors.
+Each color document holds a text description of the color and a vector embedding of that description.
+
+. Download https://cbc-remote-execution-examples-prod.s3.amazonaws.com/color_data_2vectors.zip[color_data_2vectors.zip^] and extract it.
+You need 2 of its files:
+** `rgb.json` contains the color documents.
+** `rgb_questions.json` contains search questions about colors, each with a vector embedding of the question.
+
+. xref:manage:manage-buckets/create-bucket.adoc[Create a bucket] named `vector-sample`.
+
+. Create a scope and 2 collections in the bucket:
++
+[source,sqlpp]
+----
+include::vector-index:example$vector-quick-start.sqlpp[tag=create-keyspaces]
+----
+
+. xref:manage:import-documents/import-documents.adoc[Import] the 2 files.
+Each file is a JSON list of documents.
+Set each document's key to the value of its `id` field:
+** Import `rgb.json` into `vector-sample.color.rgb`.
+** Import `rgb_questions.json` into `vector-sample.color.rgb-questions`.
+
+The document for sky blue looks like the following, with its description wrapped and the vector in the `embedding_vector_dot` field shortened to 4 of its 1536 values:
+
+[source,json]
+----
+include::vector-index:example$hyperscale-idx-data.json[tag=rgb-document]
+----
+
+[#create-index]
+== Create a Hyperscale Vector Index
+
+Run the following statement to index the `embedding_vector_dot` field:
+
+[source,sqlpp]
+----
+include::vector-index:example$hyperscale-idx-examples.sqlpp[tag=create-rgb-idx]
+----
+
+The `WITH` clause tells the index about the vectors:
+
+* `dimension` is the number of values in each vector, 1536.
+The embedding model that created the vectors sets this number.
+* `similarity` is the distance metric the index uses to compare vectors, here xref:vector-index:vectors-and-indexes-overview.adoc#euclidean[Euclidean distance] (`L2`).
+* `description` sets how the index groups and compresses the vectors.
+`IVF8` groups the vectors into 8 clusters, each around a centroid, using the xref:vector-index:vectors-and-indexes-overview.adoc#IVF[inverted file algorithm].
+`SQ4` stores each value in 4 bits, using xref:vector-index:vectors-and-indexes-overview.adoc#sq[scalar quantization].
+These values suit a sample of 153 documents.
+For a production dataset, start with the default, `IVF,SQ8`, and see xref:vector-index:vector-index-best-practices.adoc[] to tune it.
+
+Before the index is ready, the Index Service trains it on a sample of the vectors in the collection.
+To check whether the indexes on the `rgb` collection are ready, run the following query:
+
+[source,sqlpp]
+----
+include::vector-index:example$vector-quick-start.sqlpp[tag=check-index-state]
+----
+
+Rerun the query until the `state` field of `color_desc_hyperscale` is `online`.
+The index is then ready to use.
+
+[#run-query]
+== Run a Vector Search
+
+To search with vectors, you compare a vector for your question with the vectors in the index.
+In an application, you create the question's vector with the same embedding model that created the vectors in your documents.
+For this quick start, the `rgb-questions` collection already holds the vector.
+The document with the key `#87CEEB` asks for a color linked to peace and tranquility that looks like a clear sky on a calm day.
+
+Run the following query to find the 3 colors whose descriptions are closest to the question:
+
+[source,sqlpp]
+----
+include::vector-index:example$hyperscale-idx-examples.sqlpp[tag=query-rgb-with-subquery]
+----
+
+In this query:
+
+* The `question_vec` subquery reads the question's vector from the `rgb-questions` collection.
+* The `question_answer` subquery reads the color the question describes, `sky blue`, so you can compare it with the results.
+* xref:n1ql:n1ql-language-reference/vectorfun.adoc#approx_vector_distance[APPROX_VECTOR_DISTANCE()] in the `ORDER BY` clause uses the Hyperscale Vector index to find the closest vectors.
+Its arguments are the indexed field, the question's vector, the distance metric, and the number of centroids to search, `4`.
+The default is 1. Searching more centroids finds more relevant results in a small dataset.
+For how to tune this value, see xref:vector-index:vector-index-best-practices.adoc#nprobes[nProbes].
+* `LIMIT 3` returns the 3 closest colors.
+
+The result is:
+
+[source,json]
+----
+include::vector-index:example$hyperscale-idx-data.json[tag=query-rgb-color]
+----
+
+All 3 results are shades of sky blue, and the color the question describes, `sky blue`, is the second result.
+
+[#filter]
+== Filter the Results
+
+You can combine a vector search with an ordinary condition on another field.
+To filter efficiently, add the field to the index with an `INCLUDE` clause.
+
+. Create a second index that also includes the `brightness` field:
++
+[source,sqlpp]
+----
+include::vector-index:example$hyperscale-idx-examples.sqlpp[tag=create-idx-brightness]
+----
+
+. Run the index check query again until `color_desc_hyperscale_brightness` is `online`, then run the same search, limited to colors with a brightness over 170:
++
+[source,sqlpp]
+----
+include::vector-index:example$hyperscale-idx-examples.sqlpp[tag=query-rgb-with-brightness]
+----
++
+The result is:
++
+[source,json]
+----
+include::vector-index:example$hyperscale-idx-data.json[tag=query-rgb-brightness]
+----
+
+For more about filtering, see xref:vector-index:hyperscale-filter.adoc[].
+
+[#what-you-did]
+== What You Just Did
+
+* You loaded documents that store vectors as arrays of numbers alongside the rest of their data.
+* You created a Hyperscale Vector index on the vector field with `CREATE VECTOR INDEX`, which trained the index on your data.
+* You ran a similarity search with `APPROX_VECTOR_DISTANCE()` in the `ORDER BY` clause, which used the index to find the closest vectors.
+* You set the search to check 4 centroids rather than the default of 1, and added a filter on a scalar field.
+
+[#troubleshooting]
+== Troubleshooting
+
+The index does not reach the `online` state::
+Training needs at least as many documents as the index has centroids.
+If you created the index before you imported `rgb.json`, drop the index, check that the import finished, and create the index again:
++
+[source,sqlpp]
+----
+include::vector-index:example$vector-quick-start.sqlpp[tag=drop-rgb-idx]
+----
++
+For more about training, see xref:vector-index:vectors-and-indexes-overview.adoc#index-training[Index Training].
+
+The search returns no results::
+Check that you imported `rgb_questions.json` into the `rgb-questions` collection, and that you used the `id` field for the document keys.
+The search reads the question's vector from the document with the key `#87CEEB`.
+
+[#next-steps]
+== Next Steps
+
+* To compare Hyperscale, Composite, and Search Vector indexes, see xref:vector-index:use-vector-indexes.adoc[].
+* To learn more about the index you created, see xref:vector-index:hyperscale-vector-index.adoc[].
+* To combine a vector with several scalar fields in a single index, see xref:vector-index:composite-vector-index.adoc[].
+* To combine vector search with full-text and geospatial search, see xref:vector-search:vector-search.adoc[].
+* To tune the speed and accuracy of your indexes and queries, see xref:vector-index:vector-index-best-practices.adoc[].
+* To create vectors from your own data with an embedding model, see the https://developer.couchbase.com/tutorials/[Couchbase Developer Portal tutorials^].
