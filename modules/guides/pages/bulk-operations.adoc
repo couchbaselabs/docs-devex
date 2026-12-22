@@ -14,7 +14,9 @@ include::ROOT:partial$component-signpost.adoc[]
 == Introduction
 
 Performing bulk operations with Couchbase Capella can be done in several ways, depending on the SDK or command line tool used to perform them.
-This guide contains basic procedures for performing bulk CRUD operations on documents.
+The Data Service reads or writes a single document in each request, so an SDK performs a bulk operation as a set of single-document operations, sent concurrently.
+Use a bulk operation when your application needs the result for every document before its next step.
+For each SDK's approach, see <<related-links>>.
 
 include::partial$clients.adoc[tag=refs]
 
@@ -78,7 +80,7 @@ pass:[.NET]::
 
 [source,csharp]
 ----
-include::dotnet-sdk:hello-world:example$KvBulkHelloWorld.csx[tags=kv-users;kv-bulk-insert,indent=0]
+include::dotnet-sdk:devguide:example$dotnet/KvBulkHelloWorld.csx[tags=kv-users;kv-bulk-insert,indent=0]
 ----
 
 {github}
@@ -143,9 +145,9 @@ Python::
 
 . Pass the dictionary to the `insert_multi()` function. This will insert all the documents in the database.
 
-A dictionary of `MutationResult` objects is returned.
-
-CAUTION: `CBCollection.insert_multi` is a xref:python-sdk:project-docs:compatibility.adoc#interface-stability[volatile] API call that's still in flux and may likely be changed.
+The function returns a `MultiMutationResult`.
+Its `results` property maps the ID of each document that succeeded to a `MutationResult` object.
+Its `exceptions` property maps the ID of each document that failed to an exception, and its `all_ok` property is true when every operation succeeds.
 
 '''
 
@@ -153,7 +155,7 @@ CAUTION: `CBCollection.insert_multi` is a xref:python-sdk:project-docs:compatibi
 
 [source,python]
 ----
-include::python-sdk:devguide:example$python/kv_bulk_hello_world.py[tags=kv-users;kv-bulk-insert,indent=0]
+include::example$kv/kv_bulk_hello_world.py[tags=kv-users;kv-bulk-insert,indent=0]
 ----
 
 {github}
@@ -217,7 +219,7 @@ pass:[.NET]::
 
 [source,csharp]
 ----
-include::dotnet-sdk:hello-world:example$KvBulkHelloWorld.csx[tags=kv-users;kv-bulk-get,indent=0]
+include::dotnet-sdk:devguide:example$dotnet/KvBulkHelloWorld.csx[tags=kv-users;kv-bulk-get,indent=0]
 ----
 
 {github}
@@ -269,11 +271,11 @@ For more information, see {nodejs-api-url}/Collection.html[Collection^].
 Python::
 +
 --
-Pass some document IDs to fetch to the `get_multi()` function. This will fetch the documents from the database.
+Pass a list of document IDs to the `get_multi()` function to fetch the documents from the database.
 
-A dictionary of `GetResult` objects is returned.
-
-CAUTION: `CBCollection.get_multi` is a xref:python-sdk:project-docs:compatibility.adoc#interface-stability[volatile] API call that's still in flux and may likely be changed.
+The function returns a `MultiGetResult`.
+Its `results` property maps the ID of each document that succeeded to a `GetResult` object.
+Its `exceptions` property maps the ID of each document that failed to an exception, and its `all_ok` property is true when every operation succeeds.
 
 '''
 
@@ -281,7 +283,7 @@ CAUTION: `CBCollection.get_multi` is a xref:python-sdk:project-docs:compatibilit
 
 [source,python]
 ----
-include::python-sdk:devguide:example$python/kv_bulk_hello_world.py[tags=kv-users;kv-bulk-get,indent=0]
+include::example$kv/kv_bulk_hello_world.py[tags=kv-users;kv-bulk-get,indent=0]
 ----
 
 {github}
@@ -344,11 +346,11 @@ pass:[.NET]::
 
 '''
 
-{kv-bulk-insert-example}
+{kv-bulk-update-example}
 
 [source,csharp]
 ----
-include::dotnet-sdk:hello-world:example$KvBulkHelloWorld.csx[tags=kv-users;kv-bulk-insert,indent=0]
+include::dotnet-sdk:devguide:example$dotnet/KvBulkHelloWorld.csx[tags=kv-users;kv-bulk-upsert,indent=0]
 ----
 
 {github}
@@ -408,9 +410,9 @@ Python::
 
 . Pass the new document data to `upsert_multi()`. This will update all the documents in the database.
 
-A dictionary of `MutationResult` objects is returned.
-
-CAUTION: `CBCollection.upsert_multi` is a xref:python-sdk:project-docs:compatibility.adoc#interface-stability[volatile] API call that's still in flux and may likely be changed.
+The function returns a `MultiMutationResult`.
+Its `results` property maps the ID of each document that succeeded to a `MutationResult` object.
+Its `exceptions` property maps the ID of each document that failed to an exception, and its `all_ok` property is true when every operation succeeds.
 
 '''
 
@@ -418,7 +420,7 @@ CAUTION: `CBCollection.upsert_multi` is a xref:python-sdk:project-docs:compatibi
 
 [source,python]
 ----
-include::python-sdk:devguide:example$python/kv_bulk_hello_world.py[tags=kv-users;kv-bulk-upsert,indent=0]
+include::example$kv/kv_bulk_hello_world.py[tags=kv-users;kv-bulk-upsert,indent=0]
 ----
 
 {github}
@@ -481,7 +483,7 @@ pass:[.NET]::
 
 [source,csharp]
 ----
-include::dotnet-sdk:hello-world:example$KvBulkHelloWorld.csx[tags=kv-users;kv-bulk-remove,indent=0]
+include::dotnet-sdk:devguide:example$dotnet/KvBulkHelloWorld.csx[tags=kv-users;kv-bulk-remove,indent=0]
 ----
 
 {github}
@@ -533,11 +535,11 @@ For more information, see {nodejs-api-url}/Collection.html[Collection^].
 Python::
 +
 --
-Pass the document IDs to remove to the `remove_multi()` function. This will delete the documents from the database.
+Pass a list of document IDs to the `remove_multi()` function to delete the documents from the database.
 
-A dictionary of `MutationResult` objects is returned.
-
-CAUTION: `CBCollection.remove_multi` is a xref:python-sdk:project-docs:compatibility.adoc#interface-stability[volatile] API call that's still in flux and may likely be changed.
+The function returns a `MultiMutationResult`.
+Its `results` property maps the ID of each document that succeeded to a `MutationResult` object.
+Its `exceptions` property maps the ID of each document that failed to an exception, and its `all_ok` property is true when every operation succeeds.
 
 '''
 
@@ -545,7 +547,7 @@ CAUTION: `CBCollection.remove_multi` is a xref:python-sdk:project-docs:compatibi
 
 [source,python]
 ----
-include::python-sdk:devguide:example$python/kv_bulk_hello_world.py[tags=kv-users;kv-bulk-remove,indent=0]
+include::example$kv/kv_bulk_hello_world.py[tags=kv-users;kv-bulk-remove,indent=0]
 ----
 
 {github}
@@ -554,6 +556,7 @@ For more information, see {python-api-url}#collection-object[Collection^].
 --
 ====
 
+[#related-links]
 == Related Links
 
 Bulk Operations with SDKs:
