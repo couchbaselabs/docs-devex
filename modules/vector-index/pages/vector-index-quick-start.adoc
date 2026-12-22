@@ -2,7 +2,7 @@
 :page-topic-type: tutorial
 :page-ui-name: {ui-name}
 :page-product-name: {product-name}
-:description: Load sample data that already contains vectors, create a Hyperscale Vector index, and run a vector similarity search, all in {sqlpp}.
+:description: Load sample data that already contains vectors, create a Hyperscale Vector index, and run a vector similarity search in {sqlpp} and from a Python application.
 :page-toclevels: 2
 
 [abstract]
@@ -18,6 +18,7 @@ You need:
 * An account that can create buckets, collections, and indexes, such as a Full Admin account.
 For the full list of requirements, see the prerequisites in xref:vector-index:hyperscale-vector-index.adoc[].
 * A way to run {sqlpp} statements, such as the xref:tools:query-workbench.adoc[Query Workbench] in the {ui-name} or the xref:n1ql:n1ql-intro/cbq.adoc[cbq shell].
+* To run the search from an application, a version of Python that the xref:python-sdk:hello-world:start-using-sdk.adoc[Python SDK] supports, on a machine that can connect to the cluster.
 
 [#load-data]
 == Load the Sample Data
@@ -105,7 +106,8 @@ In this query:
 * The `question_answer` subquery reads the color the question describes, `sky blue`, so you can compare it with the results.
 * xref:n1ql:n1ql-language-reference/vectorfun.adoc#approx_vector_distance[APPROX_VECTOR_DISTANCE()] in the `ORDER BY` clause uses the Hyperscale Vector index to find the closest vectors.
 Its arguments are the indexed field, the question's vector, the distance metric, and the number of centroids to search, `4`.
-The default is 1. Searching more centroids finds more relevant results in a small dataset.
+The default is 1.
+Searching more centroids finds more relevant results in a small dataset.
 For how to tune this value, see xref:vector-index:vector-index-best-practices.adoc#nprobes[nProbes].
 * `LIMIT 3` returns the 3 closest colors.
 
@@ -147,6 +149,67 @@ include::vector-index:example$hyperscale-idx-data.json[tag=query-rgb-brightness]
 
 For more about filtering, see xref:vector-index:hyperscale-filter.adoc[].
 
+[#run-from-application]
+== Run the Vector Search from an Application
+
+In an application, you pass the question's vector to the query as a parameter.
+The following Python program reads the question's vector from the `rgb-questions` collection in place of an embedding model, and then runs the same search as a parameterized query.
+
+. Install the Couchbase Python SDK:
++
+[source,console]
+----
+python -m pip install couchbase
+----
+
+. Create a file named `vector_quick_start.py`, and add code that connects to your cluster and gets the `color` scope:
++
+[source,python]
+----
+include::vector-index:example$vector-quick-start.py[tag=connect]
+----
++
+Change the connection string, username, and password to match your cluster.
+
+. Add code that reads the question document by its key and takes its vector:
++
+[source,python]
+----
+include::vector-index:example$vector-quick-start.py[tag=get-question-vector]
+----
+
+. Add code that runs the vector search and prints the color of each result:
++
+[source,python]
+----
+include::vector-index:example$vector-quick-start.py[tag=vector-query]
+----
++
+In this code:
++
+* `scope.query()` runs the query in the `color` scope, so `rgb` refers to the `vector-sample.color.rgb` collection.
+* `$question_vector` is a named parameter.
+The `named_parameters` option sets its value to the question's vector.
+
+. Run the program:
++
+[source,console]
+----
+python vector_quick_start.py
+----
++
+The program prints the same 3 colors as the {sqlpp} search:
++
+[source,console]
+----
+deep sky blue
+sky blue
+light sky blue
+----
+
+For more about vector queries in Python, see xref:python-sdk:howtos:vector-searching-with-sdk.adoc[].
+To use another language, see xref:home:ROOT:sdk.adoc[].
+
 [#what-you-did]
 == What You Just Did
 
@@ -154,6 +217,7 @@ For more about filtering, see xref:vector-index:hyperscale-filter.adoc[].
 * You created a Hyperscale Vector index on the vector field with `CREATE VECTOR INDEX`, which trained the index on your data.
 * You ran a similarity search with `APPROX_VECTOR_DISTANCE()` in the `ORDER BY` clause, which used the index to find the closest vectors.
 * You set the search to check 4 centroids rather than the default of 1, and added a filter on a scalar field.
+* You ran the search from a Python application, passing the question's vector as a query parameter.
 
 [#troubleshooting]
 == Troubleshooting
@@ -172,6 +236,7 @@ For more about training, see xref:vector-index:vectors-and-indexes-overview.adoc
 The search returns no results::
 Check that you imported `rgb_questions.json` into the `rgb-questions` collection, and that you used the `id` field for the document keys.
 The search reads the question's vector from the document with the key `#87CEEB`.
+In the Python program, a missing question document raises a `DocumentNotFoundException`.
 
 [#next-steps]
 == Next Steps
