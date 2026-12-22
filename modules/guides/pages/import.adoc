@@ -11,68 +11,17 @@
 
 include::ROOT:partial$component-signpost.adoc[]
 
-== Introduction
+Use an SDK to script an import: for example, to transform documents or generate keys with your own logic as you import them, or to build the import into an application.
+For the other ways to import data, and the formats each method supports, see xref:load.adoc[].
 
-Importing data can be done from the Couchbase Server UI,
-via the xref:tools:cbimport.adoc[cbimport] command-line tool shipped with Couchbase Server,
-or using the SDK to script the process.
+For information about the SDKs, see xref:home::sdk.adoc[SDK Clients].
 
-Data load essentially consists of the following steps:
-
-. Prepare data in some well known format such as Comma Separated Values (.csv) or JSON documents.
-
-. Parse this data, and iterate over each document.
-
-. Connect to your Couchbase instance.
-
-. Connect to the appropriate bucket, scope, and collection.
-
-. Decide on the key for this document (could be an ID, a sequence number, or some combination of fields).
-
-. Do any additional processing if required.
-
-. Insert the document.
-
-// tag::clients_section[]
-// include::partial$clients.adoc[]
-// following section copied/tweaked from above
-// differences: cbc vs cbimport, topic, etc.
-=== Couchbase Clients
-
-Clients access data by connecting to a Couchbase cluster over the network.
-The most common type of client is a Couchbase SDK, which is a full programmatic API that enables applications to take the best advantage of Couchbase.
-This developer guide focuses on the most commonly used SDKs, but full explanations and reference documentation for all SDKs is available.
-
-The command line clients also provide a quick and streamlined interface for access and are suitable if you just want to access an item without writing any code.
-For this guide, we're especially interested in the `cbimport` tool.
-
-[NOTE]
-====
-With some editions, the command line clients are provided as part of the installation of Couchbase Server.
-Assuming a default installation, you can find them in the following location, depending on your operating system:
-
-[horizontal]
-Linux:: `/opt/couchbase/bin`
-Windows:: `C:\Program Files\Couchbase\Server\bin`
-macOS:: `/Applications/Couchbase Server.app/Contents/Resources/couchbase-core/bin`
-====
-
-The Couchbase Server UI also offers a graphical interface to `cbimport`.
-
-Read the following for further information about the clients available for importing data:
-
-* xref:tools:cbimport.adoc[cbimport]
-
-* xref:home::sdk.adoc[SDK Clients]
-
-* xref:manage:import-documents/import-documents.adoc[Couchbase Server UI]
-// end::clients_section[]
-
+[#preparing-the-data]
 == Preparing the Data
 
 To prepare the data, extract or generate your data in an appropriate data format.
 
-The following are well supported for export as well as by `cbimport` and the module ecosystems of all Couchbase SDKs.
+The following formats are well supported for export from other applications, and by the module ecosystems of all Couchbase SDKs.
 
 [tabs]
 ====
@@ -116,7 +65,7 @@ include::nodejs-sdk:howtos:example$import.json[]
 JSONL::
 +
 --
-JSON Lines (.json) also known as NDJSON is a common format for streaming JSON, with one JSON object per line of text.
+JSON Lines (.jsonl), also known as NDJSON, is a common format for streaming JSON, with one JSON object per line of text.
 
 // "jsonl" not currently supported by highlighter
 [source,json]
@@ -126,136 +75,10 @@ include::nodejs-sdk:howtos:example$import.jsonl[]
 --
 ====
 
-== Using `cbimport`
-
-Using xref:tools:cbimport.adoc[cbimport] is straightforward.
-Ensure you have the path to the command line clients in Couchbase Server in your path.
-
-You can import all of the data formats described above.
-
-[tabs]
-====
-CSV::
-+
---
-To import a CSV file using `cbimport csv`:
-
-. Use the `--dataset` argument to specify the CSV file.
-
-. Use the `--cluster`, `--username`, and `--password` arguments to specify your connection details.
-
-. Use the `--bucket` and `--scope-collection-exp` arguments to specify the bucket, scope, and collection as required.
-
-. Use the `--generate-key` argument to specify an ID for the imported documents.
-
-'''
-
-The following example imports a local CSV file, generating IDs such as `airline_1234`.
-
-[source,sh]
-----
-cbimport csv \
-  --dataset file://./import.csv \
-  --cluster localhost --username Administrator --password password \
-  --bucket travel-sample --scope-collection-exp inventory.airline \
-  --generate-key %type%_%id%
-----
---
-
-TSV::
-+
---
-To import a TSV file using `cbimport csv`:
-
-. Use the `--dataset` argument to specify the TSV file.
-
-. Use the `--field-separator` argument to specify the field separation character, such as `"\t"` for tab.
-
-. Use the `--cluster`, `--username`, and `--password` arguments to specify your connection details.
-
-. Use the `--bucket` and `--scope-collection-exp` arguments to specify the bucket, scope, and collection as required.
-
-. Use the `--generate-key` argument to specify an ID for the imported documents.
-
-'''
-
-The following example imports a local TSV file, generating IDs such as `airline_1234`.
-
-[source,sh]
-----
-cbimport csv \
-  --dataset file://./import.tsv --field-separator "\t" \
-  --cluster localhost --username Administrator --password password \
-  --bucket travel-sample --scope-collection-exp inventory.airline \
-  --generate-key %type%_%id%
-----
---
-
-JSON::
-+
---
-To import a JSON file using `cbimport json`:
-
-. Use the `--dataset` argument to specify the JSON file.
-
-. Set the `--format` argument to `list`.
-
-. Use the `--cluster`, `--username`, and `--password` arguments to specify your connection details.
-
-. Use the `--bucket` and `--scope-collection-exp` arguments to specify the bucket, scope, and collection as required.
-
-. Use the `--generate-key` argument to specify an ID for the imported documents.
-
-'''
-
-The following example imports a local JSON file, generating IDs such as `airline_1234`.
-
-[source,sh]
-----
-cbimport json \
-  --dataset file://./import.json --format list \
-  --cluster localhost --username Administrator --password password \
-  --bucket travel-sample --scope-collection-exp inventory.airline \
-  --generate-key %type%_%id%
-----
---
-
-JSONL::
-+
---
-To import a CSV file using `cbimport json`:
-
-. Use the `--dataset` argument to specify the JSONL file.
-
-. Set the `--format` argument to `lines`.
-
-. Use the `--cluster`, `--username`, and `--password` arguments to specify your connection details.
-
-. Use the `--bucket` and `--scope-collection-exp` arguments to specify the bucket, scope, and collection as required.
-
-. Use the `--generate-key` argument to specify an ID for the imported documents.
-
-'''
-
-The following example imports a local JSONL file, generating IDs such as `airline_1234`.
-
-[source,sh]
-----
-cbimport json \
-  --dataset file://./import.jsonl --format lines \
-  --cluster localhost --username Administrator --password password \
-  --bucket travel-sample --scope-collection-exp inventory.airline \
-  --generate-key %type%_%id%
-----
---
-====
-
-
 == Importing Using an SDK
 
-While `cbimport` accomplishes all the necessary steps in a single command, as above,
-using an SDK gives you more flexibility and control.
-However all the same considerations apply, so let us look at those in turn.
+Using an SDK gives you flexibility and control over the import process.
+You can import all of the data formats described above.
 
 === Parsing the Import into an Array or Stream of Records
 

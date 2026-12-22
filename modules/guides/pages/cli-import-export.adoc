@@ -1,0 +1,284 @@
+= Import and Export Data with Command Line Tools
+:page-topic-type: guide
+:page-toclevels: 2
+:page-pagination: prev
+:description: How to import data from files into Couchbase Server with cbimport, and export data to files with cbexport.
+
+[abstract]
+{description}
+
+include::ROOT:partial$component-signpost.adoc[]
+
+Use `cbimport` to import large datasets, and to script imports.
+Use `cbexport` to export the documents in a bucket to a JSON file, for example to load them into another cluster or another system.
+
+For the other ways to import data, and the formats each method supports, see xref:load.adoc[].
+
+[#before-you-begin]
+== Before You Begin
+
+* The command line tools are installed with Couchbase Server.
+Assuming a default installation, you can find them in the following location, depending on your operating system:
++
+[horizontal]
+Linux:: `/opt/couchbase/bin`
+Windows:: `C:\Program Files\Couchbase\Server\bin`
+macOS:: `/Applications/Couchbase Server.app/Contents/Resources/couchbase-core/bin`
++
+Add this location to your path, or run the tools from it.
+
+* Use `cbimport` and `cbexport` from the same Couchbase Server version as the cluster, or a later version.
+
+* Connect as a user with a role that grants the access you need:
+** To import, a role that can write to the target collections, such as Data Writer.
+** To export, a role that can stream the bucket's data, such as Data DCP Reader.
++
+For more information, see xref:learn:security/roles.adoc[].
+
+* The examples on this page connect to `localhost` without TLS.
+To connect with TLS, give the cluster address as `couchbases://<host>`, and add `--cacert <file>` with the path to the cluster's CA certificate.
+For the address formats the tools accept, see xref:tools:cbimport-json.adoc#HOST_FORMATS[Host Formats].
+
+[#import-data]
+== Import Data
+
+Use `cbimport csv` to import CSV and tab-separated values (TSV) files, and `cbimport json` to import JSON files.
+The examples import the sample files shown in xref:import.adoc#preparing-the-data[Preparing the Data] into the `inventory.airline` collection in the `travel-sample` bucket.
+
+TIP: To see the `cbimport` command for an import, set up the import in the Couchbase Web Console xref:manage:import-documents/import-documents.adoc[Import Documents] panel.
+Use it to preview an import in the Couchbase Web Console, then run the import from the command line.
+
+[tabs]
+====
+CSV::
++
+--
+To import a CSV file using `cbimport csv`:
+
+. Use the `--dataset` argument to specify the CSV file.
+
+. Use the `--cluster`, `--username`, and `--password` arguments to specify your connection details.
+
+. Use the `--bucket` and `--scope-collection-exp` arguments to specify the bucket, scope, and collection as required.
+
+. Use the `--generate-key` argument to specify an ID for the imported documents.
+
+'''
+
+The following example imports a local CSV file, generating IDs such as `airline_1234`.
+
+[source,sh]
+----
+cbimport csv \
+  --dataset file://./import.csv \
+  --cluster localhost --username Administrator --password password \
+  --bucket travel-sample --scope-collection-exp inventory.airline \
+  --generate-key %type%_%id%
+----
+--
+
+TSV::
++
+--
+To import a TSV file using `cbimport csv`:
+
+. Use the `--dataset` argument to specify the TSV file.
+
+. Use the `--field-separator` argument to specify the field separation character, such as `"\t"` for tab.
+
+. Use the `--cluster`, `--username`, and `--password` arguments to specify your connection details.
+
+. Use the `--bucket` and `--scope-collection-exp` arguments to specify the bucket, scope, and collection as required.
+
+. Use the `--generate-key` argument to specify an ID for the imported documents.
+
+'''
+
+The following example imports a local TSV file, generating IDs such as `airline_1234`.
+
+[source,sh]
+----
+cbimport csv \
+  --dataset file://./import.tsv --field-separator "\t" \
+  --cluster localhost --username Administrator --password password \
+  --bucket travel-sample --scope-collection-exp inventory.airline \
+  --generate-key %type%_%id%
+----
+--
+
+JSON list::
++
+--
+To import a JSON list file using `cbimport json`:
+
+. Use the `--dataset` argument to specify the JSON file.
+
+. Set the `--format` argument to `list`.
+
+. Use the `--cluster`, `--username`, and `--password` arguments to specify your connection details.
+
+. Use the `--bucket` and `--scope-collection-exp` arguments to specify the bucket, scope, and collection as required.
+
+. Use the `--generate-key` argument to specify an ID for the imported documents.
+
+'''
+
+The following example imports a local JSON file, generating IDs such as `airline_1234`.
+
+[source,sh]
+----
+cbimport json \
+  --dataset file://./import.json --format list \
+  --cluster localhost --username Administrator --password password \
+  --bucket travel-sample --scope-collection-exp inventory.airline \
+  --generate-key %type%_%id%
+----
+--
+
+JSON Lines::
++
+--
+To import a JSON Lines file using `cbimport json`:
+
+. Use the `--dataset` argument to specify the JSON Lines file.
+
+. Set the `--format` argument to `lines`.
+
+. Use the `--cluster`, `--username`, and `--password` arguments to specify your connection details.
+
+. Use the `--bucket` and `--scope-collection-exp` arguments to specify the bucket, scope, and collection as required.
+
+. Use the `--generate-key` argument to specify an ID for the imported documents.
+
+'''
+
+The following example imports a local JSON Lines file, generating IDs such as `airline_1234`.
+
+[source,sh]
+----
+cbimport json \
+  --dataset file://./import.jsonl --format lines \
+  --cluster localhost --username Administrator --password password \
+  --bucket travel-sample --scope-collection-exp inventory.airline \
+  --generate-key %type%_%id%
+----
+--
+====
+
+For every `cbimport` option, see xref:tools:cbimport-csv.adoc[] and xref:tools:cbimport-json.adoc[].
+
+[#export-data]
+== Export Data
+
+Use `cbexport json` to export the documents in a bucket to a file, in `lines` format (a document on each line) or `list` format (a single JSON array).
+
+By default, each exported document holds the document's value, without its key, scope, or collection.
+To keep the information you need to import the documents again, add these options:
+
+* `--include-key <field>` adds each document's key to the document, in the field you name.
+* `--scope-field <field>` and `--collection-field <field>` add the name of the scope and collection each document came from.
+If the bucket has scopes and collections other than the default, add both options, so you can import the documents back into the same scopes and collections.
+
+Choose field names that your documents do not already use.
+For example, if a document already has the field you name in `--include-key`, the export replaces that field's value with the key.
+
+To export a bucket:
+
+. Use the `--cluster`, `--username`, and `--password` arguments to specify your connection details.
+
+. Use the `--bucket` argument to specify the bucket.
+
+. Set the `--format` argument to `lines` or `list`.
+
+. Use the `--output` argument to specify the file to write.
+
+. Use the `--include-key`, `--scope-field`, and `--collection-field` arguments to name the fields for each document's key, scope, and collection.
+
+'''
+
+The following example exports the `travel-sample` bucket to a JSON Lines file.
+Each line holds a document, with its key in `doc_key`, its scope in `doc_scope`, and its collection in `doc_collection`.
+
+[source,sh]
+----
+cbexport json \
+  --cluster localhost --username Administrator --password password \
+  --bucket travel-sample \
+  --format lines --output ./travel-sample.jsonl \
+  --include-key doc_key --scope-field doc_scope --collection-field doc_collection
+----
+
+[#export-some-collections]
+=== Export Some Collections
+
+To export only some collections, add `--include-data` with a comma-separated list of collections, in the form `scope.collection`.
+To export every collection except some, use `--exclude-data` instead.
+Use either option, but not both.
+
+The following example exports the `inventory.airline` and `inventory.airport` collections to a file that holds a single JSON array.
+
+[source,sh]
+----
+cbexport json \
+  --cluster localhost --username Administrator --password password \
+  --bucket travel-sample \
+  --include-data inventory.airline,inventory.airport \
+  --format list --output ./airlines-airports.json \
+  --include-key doc_key --scope-field doc_scope --collection-field doc_collection
+----
+
+[#what-an-export-includes]
+=== What an Export Includes
+
+An export holds the documents in the bucket, apart from the `_system` scope.
+To export the `_system` scope, name its collections in `--include-data`.
+
+An export does not include the bucket's settings, its scopes and collections, or its indexes, Search indexes, or Eventing functions.
+To copy a bucket with all of these, back it up and restore it instead.
+See xref:manage:manage-backup-and-restore/manage-backup-and-restore.adoc[].
+
+For every `cbexport` option, see xref:tools:cbexport-json.adoc[].
+
+[#import-exported-data]
+== Import Exported Data
+
+To load an export into a bucket, with each document in its original scope and collection and with its original key, use `cbimport json` with these arguments:
+
+. Use the `--dataset` and `--format` arguments to specify the exported file and its format.
+
+. Use the `--scope-collection-exp` argument to read each document's scope and collection from the fields you exported them to.
+
+. Use the `--generate-key` argument to read each document's key from the field you exported it to.
+
+. Use the `--ignore-fields` argument to remove the key, scope, and collection fields from the stored documents.
+
+'''
+
+The following example imports the export from <<export-data>> into a bucket named `travel-sample-copy`.
+Create the bucket, and the scopes and collections in it, before you run the import.
+
+[source,sh]
+----
+cbimport json \
+  --dataset file://./travel-sample.jsonl --format lines \
+  --cluster localhost --username Administrator --password password \
+  --bucket travel-sample-copy \
+  --scope-collection-exp %doc_scope%.%doc_collection% \
+  --generate-key %doc_key% \
+  --ignore-fields doc_key,doc_scope,doc_collection
+----
+
+[#related-links]
+== Related Links
+
+Reference:
+
+* xref:tools:cbimport.adoc[]
+* xref:tools:cbexport.adoc[]
+
+How-to guides:
+
+* xref:load.adoc[] compares the ways to import and export data.
+* xref:manage:import-documents/import-documents.adoc[] shows how to import and preview data in the Couchbase Web Console.
+* xref:import.adoc[] shows how to import data from your own code.
+* xref:manage:manage-backup-and-restore/manage-backup-and-restore.adoc[] shows how to copy a bucket with its settings, indexes, and Eventing functions.
