@@ -1,0 +1,27 @@
+CREATE OR REPLACE FUNCTION transferEmployee(emp_id, new_dept_id) LANGUAGE JAVASCRIPT AS "
+function transferEmployee(emp_id, new_dept_id) {
+  const emp_key = 'emp_' + emp_id;
+  const new_key = 'dept_' + new_dept_id;
+  N1QL('BEGIN WORK');                                             // <.>
+  try {
+    const rows = SELECT RAW e.dept_id FROM employees AS e USE KEYS $emp_key;
+    let old_dept_id = null;
+    for (const d of rows) { old_dept_id = d; }
+    rows.close();                                                 // <.>
+    if (old_dept_id === null) {
+      throw new Error('Employee not found: ' + emp_id);           // <.>
+    }
+    const old_key = 'dept_' + old_dept_id;
+    const q1 = UPDATE employees USE KEYS $emp_key SET dept_id = $new_dept_id;
+    q1.close();
+    const q2 = UPDATE departments USE KEYS $old_key SET headcount = headcount - 1;
+    q2.close();
+    const q3 = UPDATE departments USE KEYS $new_key SET headcount = headcount + 1;
+    q3.close();
+    N1QL('COMMIT WORK');                                          // <.>
+    return {emp_id: emp_id, new_dept_id: new_dept_id, old_dept_id: old_dept_id};  // <.>
+  } catch (err) {
+    try { N1QL('ROLLBACK WORK'); } catch (rollbackErr) {}         // <.>
+    throw err;
+  }
+}";
