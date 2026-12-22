@@ -25,6 +25,7 @@ See xref:learn:buckets-memory-and-storage/buckets.adoc[Buckets].
 
 Memory-optimized index storage allows high-speed maintenance and scanning, since the index is kept fully in memory at all times.
 A snapshot of the index is maintained on disk, to permit rapid recovery if node failures are experienced.
+For a memory-optimized index on an Ephemeral bucket, no snapshot is saved on disk.
 To be consistently beneficial, memory-optimized index storage requires that all nodes running the Index Service have a memory quota sufficient for the number and size of their resident indexes, and for the frequency with which the indexes will be updated and scanned.
 
 Memory-optimized index storage may be less suitable for nodes where memory is constrained, since whenever the Index Service memory quota is exceeded, indexes on the node can neither be updated nor scanned.
@@ -51,6 +52,7 @@ Without memory, such requested deletions cannot themselves be processed.
 
 In cases where recovery requires an Index Service node to be restarted, the node's resident memory-optimized indexes are rebuilt from the snapshots retained on disk.
 Following the node's restart, these indexes remain in the `Warmup` state until all information has been read into memory: then, final updates are made with the indexes in `Active` state.
+A memory-optimized index on an Ephemeral bucket has no snapshot on disk: instead, it's rebuilt from the data in the bucket.
 Once a rebuilt index is available, queries with `consistency=request_plus` or `consistency=at_plus` fail, if the specified timestamp exceeds the last timestamp processed by given index. footnote:[In fact, queries in this case wait for a consistent snapshot to be available and time out, rather than fail immediately.]
 However, queries with `consistency=unbounded` execute normally.
 For information on these settings, see xref:services-and-indexes/indexes/index-replication.adoc[Index Availability and Performance].
@@ -63,6 +65,8 @@ The performance of standard index storage depends on overall I/O performance.
 
 In Couchbase Server version 7.0.2 and later, standard index storage supports indexes for both Couchbase buckets and Ephemeral buckets.
 This applies both to Couchbase Server Enterprise Edition and to Couchbase Server Community Edition.
+A standard index on an Ephemeral bucket is saved on disk, in the same way as a standard index on a Couchbase bucket.
+Any index on an Ephemeral bucket reflects the data in the bucket: if the bucket loses its data, for example when the Data Service restarts, the index loses that data too.
 See xref:learn:buckets-memory-and-storage/buckets.adoc[Buckets].
 
 The standard global secondary index uses a B-Tree index and keeps the optimal working set of data in the buffer.
@@ -73,10 +77,13 @@ This means the total size of the index can be much bigger than the amount of mem
 
 In Couchbase Server Enterprise Edition, standard index storage is supported by the Plasma storage engine.
 In this case, compaction is handled automatically.
+Standard index storage is the recommended storage setting for production clusters.
 
 Each plasma instance has a data log and a recovery log to run.
 The log is based on Log-Structured Storage (LSS).
 The data LSS contains index data, while the recovery LSS stores metadata required for recovery.
+Each disk snapshot of an index is a Plasma recovery point.
+For more information, see xref:index-replication.adoc#index-snapshots[Index Snapshots].
 If the index is created on a default scope and collection, plasma uses a pair of dedicated LSS.
 For non-default scope or collection, instances will use shared LSS.
 
@@ -85,6 +92,9 @@ This means the LSS/Recovery cleaner will remove stale blocks only when the LSS u
 Plasma minimizes disk fragmentation by using hole punching on filesystems that support it.
 Once the cleaner trims the LSS, hole punching occurs in fixed 64MB granularity.
 This means that the disk log file must expand to at least 80MB (64MB + 16MB) before blocks can be reclaimed or hole punched.
+
+While Plasma keeps a recovery point, it also keeps the earlier versions of index records that the recovery point needs.
+The disk space an index uses might not fall straight after documents are deleted, until newer recovery points replace the older ones.
 
 In 8.0, we have made the hole punching granularity configurable. (link:https://jira.issues.couchbase.com/browse/MB-65161[MB-65161^] )
 ****
@@ -170,12 +180,35 @@ Only items that have already been flushed to disk are compressed.
 After compression, such items are principal candidates for subsequent ejection.
 
 Disk flushing occurs every 10 minutes.
+For more information, see xref:index-replication.adoc#index-snapshots[Index Snapshots].
 Items not yet flushed to disk are not compressed, nor is any recently used item.
 In consequence, items most likely to be accessed remain uncompressed in memory, and are therefore accessible with the least latency.
 Items less likely to be accessed are retained in memory in compressed form, until their ejection.
 After ejection, they must be accessed through disk reads.
 
 This new model of memory usage leads to higher residence ratios and greater access efficiency, at the cost of some additional CPU utilization, due to the more frequent performance of compression and decompression routines.
+
+[#mvcc-purging]
+== MVCC Purging
+
+[.labels]
+[.edition]#{enterprise}#
+
+Plasma keeps earlier versions of index records so that scans see a consistent snapshot.
+When a record changes or is deleted, its earlier versions remain in the index until Plasma purges them.
+Plasma does this automatically, both in the background and during index scans.
+
+The MVCC purger runs in the background for each Plasma instance, and is enabled by default.
+It measures the purge ratio: the total number of records in the instance divided by the number of valid records.
+About once a minute, the purger checks the purge ratio.
+If the ratio is greater than 10, the purger compacts pages whose own ratio is greater than 7.
+It stops when the instance's ratio falls below 7, or when it has visited half of the instance's pages.
+After it has visited every page, it waits for a new recovery point before it starts again.
+The purger does not start, and stops a run in progress, while the Index Service is under memory pressure, while the index's data log is highly fragmented, or while the index is rolling back.
+
+Index scans also mark pages for purging.
+When a scan reads a page whose ratio of records to valid records is 5 or more, Plasma marks the page for compaction.
+Scans do not mark pages that are less than a quarter full, so that small pages are not compacted too often, and do not mark any page while the data log is highly fragmented.
 
 [#large-index-keys]
 == Large Index Keys

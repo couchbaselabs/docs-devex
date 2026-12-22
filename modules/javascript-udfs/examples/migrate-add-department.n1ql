@@ -1,0 +1,16 @@
+CREATE OR REPLACE FUNCTION addDepartment(dept_id, name) LANGUAGE JAVASCRIPT AS "
+function addDepartment(dept_id, name) {
+  const key = 'dept_' + dept_id;
+  try {
+    const q = INSERT INTO departments VALUES ($key,
+                {'dept_id': $dept_id, 'name': $name, 'headcount': 0});
+    q.close();
+    return {dept_id: dept_id, status: 'added'};
+  } catch (err) {
+    const e = JSON.parse(err.message);                          // <.>
+    if (e.cause && e.cause.key === 'dml.statement.duplicatekey') {
+      return {dept_id: dept_id, status: 'exists'};              // <.>
+    }
+    throw err;                                                  // <.>
+  }
+}";

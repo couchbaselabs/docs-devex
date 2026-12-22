@@ -1,0 +1,23 @@
+CREATE PROCEDURE dbo.TransferEmployee
+  @EmpId     INT,
+  @NewDeptId INT,
+  @OldDeptId INT OUTPUT
+AS
+BEGIN
+  SET NOCOUNT ON;
+  BEGIN TRY
+    BEGIN TRANSACTION;
+    SELECT @OldDeptId = DeptId FROM dbo.Employees WHERE EmpId = @EmpId;
+    IF @OldDeptId IS NULL
+      THROW 50001, 'Employee not found', 1;
+    UPDATE dbo.Employees SET DeptId = @NewDeptId WHERE EmpId = @EmpId;
+    UPDATE dbo.Departments SET Headcount = Headcount - 1 WHERE DeptId = @OldDeptId;
+    UPDATE dbo.Departments SET Headcount = Headcount + 1 WHERE DeptId = @NewDeptId;
+    COMMIT TRANSACTION;
+  END TRY
+  BEGIN CATCH
+    IF @@TRANCOUNT > 0
+      ROLLBACK TRANSACTION;
+    THROW;
+  END CATCH
+END;

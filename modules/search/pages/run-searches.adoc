@@ -80,9 +80,9 @@ The value of `k1` limits just how much a single query term's frequency can affec
 `k1` reduces the effect of term repetition and the risk of documents with excessively repeated content inflating your relevance scores.
 For example, spam or clickbait content would have reduced scores in `bm25` over the same document sentence being scored with `tf-idf`.
 
-The Search Service chooses reasonable defaults for the value of `k1` and `b`.
+The Search Service uses fixed values of `1.2` for `k1` and `0.75` for `b`.
 
-Unlike `tf-idf`, `bm25` rewards term frequency, but penalizes document frequency.
+Like `tf-idf`, `bm25` rewards term frequency and penalizes document frequency.
 
 The calculation for a basic Search query is still based on the document's score for a query multiplied by any xref:search-request-params.adoc#boost[boost] parameters: 
 
@@ -100,6 +100,54 @@ When running a hybrid search with the <<ui,{page-ui-name}>> or <<api,REST API>>,
 
 `bm25` supports better hybrid search results and richer result rankings. 
 It also gives more stable result ordering across Search index partitions, when xref:search-request-params.adoc#global_scoring[`global_scoring`] is enabled.
+
+[#choose-scoring-model]
+=== Choose a Scoring Model
+
+If you do not set a scoring model for your Search index, the Search Service uses `tf-idf`.
+To change the scoring model, see xref:set-advanced-settings.adoc#scoring_model[Set Search Index Advanced Settings].
+
+The following table compares how each scoring model handles the factors that most affect your search results:
+
+[cols="1,2,2"]
+|====
+|Factor |`tf-idf` |`bm25`
+
+|Repeated terms
+|Each extra occurrence of a search term in a field raises a document's score by less than the last, with no upper limit.
+|Each extra occurrence of a search term in a field raises a document's score by less than the last, and the score approaches a ceiling set by `k1`.
+
+|Field length
+|A match in a shorter field scores higher than the same match in a longer field.
+|A match in a field longer than that field's average length scores lower, and a match in a shorter field scores higher.
+`b` sets how much field length counts.
+The average comes from each partition, or from all partitions when your query sets `global_scoring` to `true`.
+
+|Partitioned indexes
+|Each partition scores documents with its own statistics.
+`global_scoring` has no effect.
+|Each partition scores documents with its own statistics, unless your query sets xref:search-request-params.adoc#global_scoring[`global_scoring`] to `true`.
+
+|Hybrid search
+|Add a `boost` to your regular Search query to level its score with the knn distance.
+|Recommended for hybrid searches.
+|====
+
+To set a scoring model, every node in your cluster must run Couchbase Server version 8.0 or later.
+Until then, the Search Service uses `tf-idf`.
+
+Use `tf-idf` when:
+
+* Your queries search short fields, such as product names, titles, or codes, where a search term rarely repeats inside a field.
+For example, an index that searches the `name` field of hotel documents, where users search for a hotel by name.
+
+Use `bm25` when:
+
+* Your queries search longer text, such as descriptions, reviews, or articles, where a term can repeat many times and field lengths vary between documents.
+For example, an index that searches the `content` of hotel reviews, where one review repeats "breakfast" 50 times, another mentions it 5 times, and both reviews are the average length.
+With `tf-idf`, the first review scores about 3 times higher.
+With `bm25`, it scores about a third higher, so repeated terms have less influence on the order of your results.
+* You run hybrid searches that combine a regular Search query with a xref:vector-search:vector-search.adoc[Vector Search query].
 
 [#ui]
 == Run a Search with the {page-ui-name}

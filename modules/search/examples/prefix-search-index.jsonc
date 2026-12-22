@@ -1,0 +1,91 @@
+{
+  "type": "fulltext-index",
+  "name": "hotel-name-prefix",
+  "sourceType": "gocbcore",
+  "sourceName": "travel-sample",
+  "planParams": {
+    "maxPartitionsPerPIndex": 1024,
+    "indexPartitions": 1
+  },
+  "params": {
+    "doc_config": {
+      "docid_prefix_delim": "",
+      "docid_regexp": "",
+      "mode": "scope.collection.type_field",
+      "type_field": "type"
+    },
+    "mapping": {
+      "analysis": {
+        // tag::analysis[]
+        "analyzers": {
+          "edge_ngram_prefix": {
+            "type": "custom",
+            "tokenizer": "unicode",
+            "token_filters": [
+              "to_lower",
+              "edge_ngram_3_30"
+            ]
+          },
+          "single_to_lower": {
+            "type": "custom",
+            "tokenizer": "single",
+            "token_filters": [
+              "to_lower"
+            ]
+          }
+        },
+        "token_filters": {
+          "edge_ngram_3_30": {
+            "type": "edge_ngram",
+            "back": false,
+            "min": 3,
+            "max": 30
+          }
+        }
+        // end::analysis[]
+      },
+      "default_analyzer": "standard",
+      "default_datetime_parser": "dateTimeOptional",
+      "default_field": "_all",
+      "default_mapping": {
+        "dynamic": true,
+        "enabled": false
+      },
+      "default_type": "_default",
+      "docvalues_dynamic": false,
+      "index_dynamic": true,
+      "scoring_model": "tf-idf",
+      "store_dynamic": false,
+      "type_field": "_type",
+      "types": {
+        // tag::mapping[]
+        "inventory.hotel": {
+          "dynamic": false,
+          "enabled": true,
+          "properties": {
+            "name": {
+              "dynamic": false,
+              "enabled": true,
+              "fields": [
+                {
+                  "name": "name",
+                  "type": "text",
+                  "analyzer": "edge_ngram_prefix",
+                  "index": true,
+                  "store": true,
+                  "include_in_all": false
+                }
+              ]
+            }
+          }
+        }
+        // end::mapping[]
+      }
+    },
+    "store": {
+      "indexType": "scorch",
+      "segmentVersion": 16
+    }
+  },
+  "sourceParams": {}
+}
