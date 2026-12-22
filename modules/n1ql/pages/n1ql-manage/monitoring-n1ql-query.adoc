@@ -272,7 +272,8 @@ A prepared statement is created and stored relative to the current xref:n1ql:n1q
 You can create multiple prepared statements with the same name, each stored relative to a different query context.
 This enables you to run multiple instances of the same application against different datasets.
 
-When there are multiple prepared statements with the same name in different query contexts, the name of the prepared statement in the `system:prepareds` catalog includes the associated query context in brackets.
+In the `system:prepareds` catalog, the `name` field holds the name given to the prepared statement, and the `queryContext` field holds the query context it was created in.
+When there are multiple prepared statements with the same name in different query contexts, use both fields to identify a specific prepared statement.
 
 [[sys-prepared-get]]
 === Get Prepared Statements
@@ -328,6 +329,14 @@ To get information about a specific prepared statement [.var]`example1` with a {
 ----
 SELECT * FROM system:prepareds WHERE name = "example1";
 ----
+
+To get information about the prepared statement [.var]`example1` created in a specific query context:
+
+[source,sqlpp]
+----
+SELECT * FROM system:prepareds
+WHERE name = "example1" AND queryContext = "default:travel-sample.inventory";
+----
 --
 ====
 
@@ -374,6 +383,15 @@ To delete a prepared statement [.var]`p1` with a {sqlpp} query:
 [source,sqlpp]
 ----
 DELETE FROM system:prepareds WHERE name = "p1";
+----
+
+This deletes every prepared statement named [.var]`p1`, in every query context.
+To delete only the prepared statement [.var]`p1` created in a specific query context:
+
+[source,sqlpp]
+----
+DELETE FROM system:prepareds
+WHERE name = "p1" AND queryContext = "default:travel-sample.inventory";
 ----
 --
 ====
@@ -456,9 +474,10 @@ Getting prepared statements, as described in <<sys-prepared-get>>, returns resul
         "indexScanKeyspaces": {
           "default:travel-sample.inventory.airline": false
         },
-        "name": "p1(travel-sample.inventory)", // <2>
+        "name": "p1", // <2>
         "namespace": "default",
         "node": "127.0.0.1:8091",
+        "queryContext": "default:travel-sample.inventory", // <3>
         "statement": "PREPARE p1 AS SELECT * FROM airline WHERE iata = \"U2\";",
         "uses": 0
       }
@@ -477,8 +496,9 @@ Getting prepared statements, as described in <<sys-prepared-get>>, returns resul
 
 In this example, the names of the prepared statements are identical, but they're associated with different query contexts.
 
-<.> The name of the prepared statement for the default query context
-<.> The name of the prepared statement showing the associated query context
+<.> The name of the prepared statement created with no query context
+<.> The name of the prepared statement created with the `inventory` scope as the query context
+<.> The query context of the second prepared statement
 ====
 
 For field names and meanings, see xref:n1ql-rest-admin:index.adoc#Statements[Prepared Statements].

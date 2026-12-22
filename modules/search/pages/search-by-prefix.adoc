@@ -1,0 +1,285 @@
+= Search by Prefix with an Edge N-gram Analyzer
+:page-topic-type: guide
+:page-ui-name: {ui-name}
+:page-product-name: {product-name}
+:description: Index the first characters of each word with an edge n-gram analyzer, then search with a term or match query to find documents by prefix without the clause limit that prefix and wildcard queries reach on large collections.
+
+[abstract]
+{description}
+
+Use this approach when your application searches identifiers, codes, or names by the first few characters a user types, and the collection is large or growing.
+
+== Prerequisites
+
+* You have the Search Service enabled on a node in your cluster.
+For more information about how to deploy a new node and Services on your cluster, see xref:server:manage:manage-nodes/node-management-overview.adoc[].
+
+* You have a bucket with scopes and collections in your cluster.
+For more information about how to create a bucket, see xref:server:manage:manage-buckets/create-bucket.adoc[].
+
+* Your user account has the xref:learn:security/roles.adoc#search-admin[`Search Admin`] role for the bucket where you want to create the index.
+
+* To follow the examples, you have the `travel-sample` sample bucket loaded.
+The examples search the `name` field of documents in the `inventory.hotel` collection.
+
+[#how-it-works]
+== How Edge N-grams Speed Up Prefix Searches
+
+A xref:search-request-params.adoc#prefix[prefix query], or a xref:search-request-params.adoc#wildcard[wildcard query] such as `gra*`, finds every term in the index that starts with your text, then searches for all of those terms at once.
+Each matching term adds a clause to the search.
+By default, the Search Service allows up to 1024 clauses in a single query.
+When more terms than that match, the query returns a `TooManyClauses` error instead of results.
+For more information about the clause limit, see the xref:fts:fts-advanced-settings-bleveMaxClauseCount.adoc[`bleveMaxClauseCount`] cluster setting.
+
+An edge n-gram analyzer moves that work to indexing time.
+For each word in a field, the analyzer stores the word's beginnings as separate terms.
+For example, with a minimum length of 3 and a maximum of 30, the word `Grand` is indexed as `gra`, `gran`, and `grand`.
+
+A prefix search then becomes a single xref:search-request-params.adoc#term[term query] for the text the user typed.
+A term query looks up a single term, so it never expands into extra clauses, whatever the number of matching documents.
+
+To set up a prefix search:
+
+. <<create-analyzer,Create an edge n-gram analyzer>>.
+. <<map-fields,Map the fields you want to search to the analyzer>>.
+. <<term-query,Run prefix searches with a term query>>, or <<match-query,with a match query>> to accept mixed-case text and typing errors.
+
+[#create-analyzer]
+== Create the Edge N-gram Analyzer
+
+The analyzer needs 3 parts:
+
+* A custom `edge_ngram` token filter, `edge_ngram_3_30`, that creates terms from the first 3 to 30 characters of each word.
+* A custom analyzer, `edge_ngram_prefix`, that splits text into words with the xref:default-tokenizers-reference.adoc#unicode[`unicode` tokenizer], converts them to lowercase with the xref:default-token-filters-reference.adoc#to-lower[`to_lower` token filter], then applies `edge_ngram_3_30`.
+* A second custom analyzer, `single_to_lower`, that keeps the whole input as a single lowercase token.
+You use this analyzer only in queries, to <<match-query,search with mixed-case text>>.
+Do not map it to a field.
+
+Create them with the <<ui,Web Console>> or the <<api,REST API>>.
+
+[#ui]
+=== Create the Analyzer with the Web Console
+
+To create the analyzers while you create a Search index:
+
+. Go to *Search*.
+. Click btn:[Add Index].
+. In the *Index Name* field, enter `hotel-name-prefix`.
+. In the *Bucket* list, select `travel-sample`.
+. Expand *Customize Index*.
+. Select *Use non-default scope/collection(s)*.
+. In the *Scope* list, select `inventory`.
+. Expand *Custom Filters*.
+. xref:create-custom-token-filter.adoc#edge-ngram[Create a custom token filter] with the following settings:
+.. In the *Name* field, enter `edge_ngram_3_30`.
+.. In the *Type* list, select *edge_ngram*.
+.. Clear *Back*.
+.. In the *Min* field, enter `3`.
+.. In the *Max* field, enter `30`.
+. Expand *Analyzers*.
+. xref:create-custom-analyzer.adoc[Create a custom analyzer] with the following settings:
+.. In the *Name* field, enter `edge_ngram_prefix`.
+.. In the *Tokenizer* list, select *unicode*.
+.. In the *Token Filters* list, add *to_lower*, then add *edge_ngram_3_30*.
+. xref:create-custom-analyzer.adoc[Create another custom analyzer] with the following settings:
+.. In the *Name* field, enter `single_to_lower`.
+.. In the *Tokenizer* list, select *single*.
+.. In the *Token Filters* list, add *to_lower*.
+
+Keep the token filters in this order.
+The `to_lower` filter runs first, so every stored prefix is lowercase.
+
+Then <<map-fields,map your fields to the analyzer>> before you save the index.
+
+[#api]
+=== Create the Analyzer with the REST API
+
+Add the token filter and both analyzers to the `analysis` object of your index definition:
+
+[source,json]
+----
+include::example$prefix-search-index.jsonc[tag=analysis]
+----
+
+The `edge_ngram` token filter takes the following properties:
+
+[cols="1,1,4"]
+|====
+|Property |Type |Description
+
+|`min`
+|Number
+|Required.
+The shortest prefix to index, in characters.
+Words shorter than `min` are not indexed in this field.
+
+|`max`
+|Number
+|Required.
+The longest prefix to index, in characters.
+
+|`back`
+|Boolean
+|Set to `false` to index the beginnings of words.
+Set to `true` to index the ends of words instead.
+The default is `false`.
+|====
+
+For the full index definition, see <<map-fields>>.
+
+[#map-fields]
+== Map Fields to the Analyzer
+
+Set the `edge_ngram_prefix` analyzer on each field you want to search by prefix.
+
+With the Web Console, in the index you started in <<ui>>:
+
+. Expand *Mappings*.
+. Clear the *default* type mapping.
+. xref:create-type-mapping.adoc[Create a type mapping] with the following settings:
+.. In the *Collection* list, select `hotel`.
+.. Select *Only index specified fields*.
+. Under the type mapping, xref:create-child-field.adoc[create a child field] with the following settings:
+.. In the *Field* field, enter `name`.
+.. In the *Type* list, select *text*.
+.. In the *Analyzer* list, select *edge_ngram_prefix*.
+.. Select *Index*.
+.. Select *Store* to return the field's value in search results.
+.. Clear *Include in _all field*.
+. Click btn:[Create Index].
+
+With the REST API, xref:create-search-index-rest-api.adoc[create the index] with the following definition.
+It maps the `name` field in `inventory.hotel` to the `edge_ngram_prefix` analyzer:
+
+[source,json]
+----
+include::example$prefix-search-index.jsonc[tags=**]
+----
+
+Save the definition as `prefix-search-index.json`, then send it to the index endpoint for the `inventory` scope:
+
+[source,console]
+----
+curl -s -XPUT -H "Content-Type: application/json" \
+  -u ${CB_USERNAME}:${CB_PASSWORD} \
+  http://${CB_HOSTNAME}:8094/api/bucket/travel-sample/scope/inventory/index/hotel-name-prefix \
+  -d @prefix-search-index.json
+----
+
+[#whole-value]
+=== Match the Start of the Whole Value
+
+The `unicode` tokenizer splits a value into words, so a search matches the start of any word.
+For example, `gra` matches both `Grand Hotel` and `Hotel Grand Place`.
+The tokenizer also splits values at hyphens and other punctuation, so an ID such as `AB-1234` is stored as the words `ab` and `1234`, and `ab` is then dropped because it's shorter than `min`.
+
+To match only the start of the whole value, such as a product code or an ID, use the xref:default-tokenizers-reference.adoc[`single` tokenizer] in the indexing analyzer instead.
+Replace the `edge_ngram_prefix` analyzer in the `analysis` object with the following definition:
+
+[source,json]
+----
+"edge_ngram_prefix": {
+  "type": "custom",
+  "tokenizer": "single",
+  "token_filters": [
+    "to_lower",
+    "edge_ngram_3_30"
+  ]
+}
+----
+
+With the `single` tokenizer, the search text can contain spaces and punctuation, and must match the value from its first character.
+The term and match queries that follow work the same way on a field that uses this analyzer.
+
+[#term-query]
+== Run a Prefix Search with a Term Query
+
+Search the field with a xref:search-request-params.adoc#term[term query] and the text to match:
+
+[source,console]
+----
+curl -s -XPOST -H "Content-Type: application/json" \
+  -u ${CB_USERNAME}:${CB_PASSWORD} \
+  http://${CB_HOSTNAME}:8094/api/bucket/travel-sample/scope/inventory/index/hotel-name-prefix/query \
+  -d '{
+    "query": {
+      "field": "name",
+      "term": "gra"
+    },
+    "fields": ["name"],
+    "size": 10
+  }'
+----
+
+The Search Service returns documents where a word in `name` starts with `gra`.
+
+A term query does not analyze the search text.
+To get a match, the text must:
+
+* Be in lowercase, because the analyzer stores every prefix in lowercase.
+* Be a single word, when the field uses the `unicode` tokenizer.
+* Have at least as many characters as `min`, and no more than `max`.
+See <<lengths>>.
+
+Use a term query when your application controls the search text, for example by converting it to lowercase first.
+It runs no analysis at query time.
+
+[#match-query]
+== Search with Mixed-Case Text or Typing Errors
+
+When users type the search text, use a xref:search-request-params.adoc#match[match query] with the `single_to_lower` analyzer.
+The analyzer converts the text to a single lowercase token, then the query searches for that token:
+
+[source,json]
+----
+{
+  "query": {
+    "field": "name",
+    "analyzer": "single_to_lower",
+    "match": "Gra"
+  }
+}
+----
+
+Always set the `analyzer` property in this query.
+Without it, the match query uses the field's own analyzer, which splits your search text into its prefixes and returns any document that shares the first 3 characters.
+
+To allow for typing errors, add the xref:search-request-params.adoc#fuzziness[`fuzziness` property], from `1` to `2`.
+The following query matches `grand` with a fuzziness of `1`:
+
+[source,json]
+----
+{
+  "query": {
+    "field": "name",
+    "analyzer": "single_to_lower",
+    "match": "Grnd",
+    "fuzziness": 1
+  }
+}
+----
+
+A match query with `fuzziness` searches for every indexed term within that edit distance of your text, so use the lowest value your users need.
+
+[#lengths]
+== Choose the Minimum and Maximum Lengths
+
+The `min` and `max` values of the token filter set which searches can match.
+With a term query, or a match query without `fuzziness`:
+
+* Search text shorter than `min` returns no results.
+With `min` set to `3`, a search for `gr` returns nothing.
+* Search text longer than `max` returns no results.
+Set `max` to at least the longest text your users search for.
+* Words shorter than `min` are not stored in the field.
+With `min` set to `3`, the word `de` in a name such as `Hotel de Ville` is not indexed, and a search for it returns no results.
+
+Each word adds up to `max - min + 1` terms to the index.
+A wider range makes the index larger, so set `min` and `max` to the shortest and longest prefixes your users need.
+
+== See Also
+
+* xref:search-query-auto-complete.adoc[]
+* xref:create-custom-token-filter.adoc#edge-ngram[Create a Custom `edge_ngram` Token Filter]
+* xref:create-custom-analyzer.adoc[]
+* xref:search-request-params.adoc[]
