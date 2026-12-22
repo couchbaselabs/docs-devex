@@ -68,13 +68,27 @@ The following example demonstrates how to set the `train_list` value when creati
 include::vector-index:example$hyperscale-idx-examples.sqlpp[tag=train-list]
 ----
 
-.Training list greater than the number of qualifying documents
+[#training-errors]
+.Index training errors
 [IMPORTANT]
 ====
-If you encounter an error in index training, stating that the training list is greater than the number of qualifying documents, drop the index and create it again without specifying `train_list`.
+If training a vector index fails, Couchbase {product-name} does not build the index.
+The index status is `Error` on the *Vector Indexes* page of the {ui-name}.
+In xref:n1ql:n1ql-intro/sysinfo.adoc#querying-indexes[system:indexes], the index's `message` field contains `ErrTraining` followed by the reason.
+The index stays in this state until you resolve the error.
 
-As an alternative, to avoid this error you can try increasing the `nList` or decreasing `train_list` until the error stops occurring.
-This approach is not deterministic and may not stop the error in all circumstances.
+Resolve the error according to its reason:
+
+* If the error states that `train_list` is greater than the number of documents, drop the index and create it again, either without `train_list` or with a `train_list` value no greater than the number of documents in the collection.
+* If the error states that there are fewer documents or qualifying vectors than training requires, load more documents that contain the vector field, then run a xref:n1ql:n1ql-language-reference/build-index.adoc[`BUILD INDEX`] statement on the index.
+Training needs at least as many vectors as the index has centroids (`nList`), or as the `train_list` value, whichever is larger.
+With PQ, training also needs at least as many vectors as each subspace has centroids: for example, 256 for `PQ32x8`.
+Alternatively, drop the index, and create it again when the collection contains enough documents.
+
+Before you scale your cluster's Index Service nodes, resolve every vector index whose status is `Error` because of a training error: either drop it, or load enough documents and build it, so that its status is `Ready`.
+Dropping such an index loses no index data, because Couchbase {product-name} never built it.
+If you dropped an index, create it again after the scaling completes, once its collection contains enough documents with the vector field.
+For more information, see xref:clusters:scale-database.adoc#rebalance[Scale a Cluster].
 ====
 
 === Partitions
