@@ -162,13 +162,20 @@ It also gives more stable result ordering across Search index partitions, when x
 From Couchbase Server version 8.5 and later, if you use xref:vector-search:vector-search-index-architecture.adoc#index-formats[binary quantization] for the vectors in your Search Vector Index, the vectors in your Search query's xref:search-request-params.adoc#knn[knn object] do not need to be in binary format.
 The Search Service converts the vectors for comparison automatically.
 
+[#fusion-weights]
 ==== Using Rank Fusion Algorithms with Hybrid Search
 
 You can use a rank fusion algorithm with either a `tf-idf` or `bm25` Search index.
 
-If you're using the xref:score-fusion/about-score-fusion.adoc#rrf[Reciprocal Rank Fusion (RRF) algorithm] for your query, your `boost` values might not have any effect on your search results unless they move a document across a rank boundary.
+To control how much each search affects the final score, set `boost` on your `query` object and on each object in your `knn` array.
+For example, set `boost` to `2` on your `query` object and leave the default value of `1` on your Vector Search query.
+Your standard search results then have twice the weight of your Vector Search results.
 
-If you use the xref:score-fusion/about-score-fusion.adoc#rsf[Relative Score Fusion (RSF) algorithm], boosting might have more of an effect on search results.
+If your `query` object contains multiple clauses, you can also set `boost` on each clause.
+These values change the scores of your standard search results before the Search Service runs the rank fusion algorithm:
+
+* If you use the xref:score-fusion/about-score-fusion.adoc#rrf[Reciprocal Rank Fusion (RRF) algorithm], these values affect your search results only when they change a document's rank.
+* If you use the xref:score-fusion/about-score-fusion.adoc#rsf[Relative Score Fusion (RSF) algorithm], these values might have more of an effect on search results.
 The final result depends on how your document scores are distributed.
 A large `boost` value can improve the score of 1 document, but also compress the normalized scores of other documents for that query. 
 
