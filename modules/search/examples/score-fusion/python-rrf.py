@@ -1,31 +1,38 @@
-from couchbase.cluster import Cluster, ClusterOptions
 from couchbase.auth import PasswordAuthenticator
-from couchbase.options import SearchOptions
-from couchbase.search import MatchQuery, VectorQuery, Fusion
+from couchbase.cluster import Cluster
+from couchbase.options import ClusterOptions, SearchOptions
+from couchbase.search import MatchQuery, SearchRequest
+from couchbase.search_scoring import ReciprocalRankFusion
+from couchbase.vector_search import VectorQuery, VectorSearch
 
 cluster = Cluster.connect(
     "couchbase://localhost",
     ClusterOptions(PasswordAuthenticator("user", "pass"))
 )
 
-query = MatchQuery("wireless headphones").field("description")
-knn = VectorQuery(field="emb", vector=user_vec, k=200)
+# Replace this value with the vector embedding for your search text.
+# The vector must have the same dimension as the vectors in your Search index.
+user_vec = [0.1, 0.2, 0.3]
 
-# --- RRF (Reciprocal Rank Fusion) ---
-fusion_rrf = Fusion.rrf(
-    score_rank_constant =60,
-    # Enter the weights for your MatchQuery and your VectorQuery separately
-    weights={"query": 0.6, "knn": 0.4} 
-    score_window_size=200
+# Set boost on each query to give it a weight in the final score
+query = MatchQuery("wireless headphones", field="description", boost=0.6)
+knn = VectorQuery("emb", user_vec, num_candidates=200, boost=0.4)
+
+request = SearchRequest.create(query).with_vector_search(
+    VectorSearch.from_vector_query(knn)
 )
 
-res_rrf = cluster.search_query(
+# --- RRF (Reciprocal Rank Fusion) ---
+result = cluster.search(
     "products_idx",
-    (query, knn),
+    request,
     SearchOptions(
         limit=20,
         fields=["id", "title", "brand"],
-        # Use the settings defined in fusion_rrf to run an RRF hybrid query
-        fusion=fusion_rrf
-    ),
+        scoring=ReciprocalRankFusion(rank_constant=60, window_size=200)
+    )
 )
+
+# The SDK runs the search when you read the rows
+for row in result.rows():
+    print(row.id, row.score, row.fields)
