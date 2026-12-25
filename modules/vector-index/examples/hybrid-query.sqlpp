@@ -129,3 +129,34 @@ FROM fused_results[0] AS f
 JOIN `vector-sample`.color.rgb AS c
 ON KEYS f.id;
 /* end::hybrid-query-description[] */
+
+/* tag::hybrid-query-search[] */
+WITH question_vec AS (
+  SELECT RAW couchbase_search_query.knn[0].vector
+  FROM `vector-sample`.color.`rgb-questions`
+  WHERE meta().id = "#FF6347"
+)
+SELECT f.id, c.color, f.score
+FROM RECIPROCAL_FUSION(
+  {"score": true, "limit": 5},
+  (
+    SELECT meta(t).id
+    FROM `vector-sample`.color.rgb AS t
+    WHERE SEARCH(t, {
+      "match": "What is the vibrant and bold shade of red that is often associated with passion and vitality?",
+      "field": "description"
+    })
+    ORDER BY SEARCH_SCORE() DESC
+    LIMIT 10
+  ),
+  (
+    SELECT meta(d).id
+    FROM `vector-sample`.color.rgb AS d
+    ORDER BY APPROX_VECTOR_DISTANCE(d.embedding_vector_dot, question_vec[0], "l2", 4)
+    LIMIT 10
+  )
+) AS f
+JOIN `vector-sample`.color.rgb AS c
+ON KEYS f.id
+ORDER BY f.score DESC;
+/* end::hybrid-query-search[] */
