@@ -4,7 +4,7 @@
 :page-product-name: {product-name}
 :page-toclevels: 2
 :page-status: Couchbase Server 8.5
-:description: You can combine a sparse vector query and a dense vector query and fuse the results into a single, unified list.
+:description: You can combine vector queries, or a text search and a vector query, and fuse the results into a single, unified list.
 :keywords: hybrid query, result fusion, dual index
 
 // Cross-references
@@ -17,6 +17,8 @@ This page is about hybrid queries using Hyperscale Vector Indexes and Composite 
 For hybrid search, which combines a Search query with a Vector Search query, see xref:vector-search:vector-search.adoc[].
 
 For hybrid search with score fusion, see xref:search:score-fusion/about-score-fusion.adoc[] in the Search Service documentation.
+
+To combine a text search from the Search Service with a Hyperscale or Composite Vector Index, see <<search-and-vector>>.
 
 == Hybrid Queries and Result Fusion
 
@@ -52,6 +54,46 @@ For more information about `RECIPROCAL_FUSION()` function, including details of 
 
 NOTE: When using the `RECIPROCAL_FUSION()` function to fuse the results of a dense vector subquery and a sparse vector subquery, you do not need to explicitly include the vector distances in the results of the dense vector and sparse vector subqueries.
 
+[#search-and-vector]
+== Combine a Search Index with a Vector Index
+
+You can fuse the results of a text search from the Search Service with the results of a Hyperscale or Composite Vector Index.
+Each index runs its own part of the query, and the Query Service fuses the results.
+
+Use this approach if you need text search with your vector queries, and either of the following applies:
+
+* Your dataset is larger than 100 million documents, which is the approximate limit for a Search Vector Index.
+* You need the vector search performance of a Hyperscale Vector Index.
+
+Otherwise, use a Search Vector Index, which runs the whole hybrid search in the Search Service.
+For more information, see xref:vector-search:vector-search.adoc[].
+
+Before you choose this approach, consider the following:
+
+* You must create and maintain 2 indexes.
+* Your cluster must run the Search Service, the Index Service, and the Query Service.
+* To return document fields, your query must fetch each document in the fused results.
+
+To combine a Search index with a vector index:
+
+. Use a subquery with the xref:n1ql:n1ql-language-reference/searchfun.adoc#search[SEARCH()] function to find documents that match your search text.
+Order the results by xref:n1ql:n1ql-language-reference/searchfun.adoc#search_score[SEARCH_SCORE()] in descending order, and set a `LIMIT`.
+. Use a dense vector subquery with a Hyperscale or Composite Vector Index to find similar vectors.
+Set a `LIMIT` on this subquery, too.
+. Pass both subqueries directly to the `RECIPROCAL_FUSION()` function to fuse the results in a single ranking.
+
+For more information, see <<ex-hybrid-query-search>>.
+
+When you write your query:
+
+* Use the same collection in both subqueries, so that their document IDs identify the same documents.
+* Order the results of each subquery from best match to worst match.
+By default, `RECIPROCAL_FUSION()` uses Reciprocal Rank Fusion (RRF), which ranks each document by its position in the subquery results.
+* Pass the subqueries as arguments, instead of defining them in a `WITH` clause.
+The Query Service runs subquery arguments in parallel, but runs the expressions in a `WITH` clause in sequence.
+* Keep `SEARCH()` and the vector distance function in separate subqueries.
+If you use both in the same subquery, `SEARCH()` acts as a filter, and the subquery returns only the documents that match the search text.
+
 [#examples]
 == Examples
 
@@ -62,6 +104,8 @@ To try the examples on this page, you must do the following:
 . Create a dense Hyperscale Vector index in the `rbg` collection on the field named `embedding-vector-dot`, as described in xref:n1ql:n1ql-language-reference/createvectorindex.adoc#ex-create-rgb-idx[CREATE VECTOR INDEX Example 1].
 
 . Create a sparse Hyperscale Vector index in the `rbg-sparse` collection on the field named `sparse_vectors`, as described in xref:n1ql:n1ql-language-reference/createvectorindex.adoc#ex-create-sparse-idx[CREATE VECTOR INDEX Example 5].
+
+. To try <<ex-hybrid-query-search>>, create a Search index on the `rgb` collection that includes the `description` field with the `text` type, as described in xref:search:create-quick-index.adoc[].
 
 For the examples on this page, the path to the required keyspace is specified by the query, so you do not need to set the query context.
 
@@ -188,7 +232,29 @@ include::example$hybrid-query-description.json[]
 ----
 ====
 
+[[ex-hybrid-query-search]]
+.Fuse the results of a text search and a dense vector query
+====
+The following query uses the same question for a text search and a dense vector query.
+The Search index finds the colors whose descriptions match words in the question.
+The dense Hyperscale Vector Index finds the colors whose descriptions are closest in meaning to the question.
+
+[source,sqlpp]
+----
+include::example$hybrid-query.sqlpp[tag=hybrid-query-search]
+----
+
+The first subquery is the text search, and the second subquery is the dense vector query.
+Each subquery returns up to 10 color IDs, and `RECIPROCAL_FUSION()` returns the 5 colors with the highest fused scores.
+The query then uses a lookup join to find the names of these colors.
+
+In your application, you can use a named or positional parameter for the search text.
+To give more importance to 1 of the subqueries, set a weight for each subquery, as shown in <<ex-hybrid-query-weighted>>.
+====
+
 == See Also
 
 * xref:vector-index:hyperscale-vector-index.adoc[]
 * xref:vector-index:composite-vector-index.adoc[]
+* xref:vector-search:vector-search.adoc[]
+* xref:n1ql:n1ql-language-reference/searchfun.adoc[]
