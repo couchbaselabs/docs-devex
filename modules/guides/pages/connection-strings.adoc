@@ -1,0 +1,254 @@
+= Connection Strings and Network Addresses
+:description: A connection string tells a client where to find your cluster, whether to encrypt the connection, and which network to use.
+:page-topic-type: concept
+:page-toclevels: 2
+
+[abstract]
+{description}
+
+This page explains the parts of a connection string, and how SDKs, command line tools, connectors, and other clients use them.
+
+To get the connection string for your cluster, see xref:get-started:connect.adoc[].
+
+[#choose-address]
+== Choose an Address
+
+The address you use depends on the network path between your client and your cluster.
+
+[cols="2,3,3",options="header"]
+|===
+|Network path |Address |More information
+
+|Public internet
+|The public connection string from the *Connect* page in the Capella UI
+|xref:get-started:connect.adoc[]
+
+|Private endpoint
+|The *Private Endpoint DNS* value from the *Private Endpoints* page, with the `external` network
+|xref:security:private-endpoints.adoc[]
+
+|VPC or VNet peering
+|The public connection string.
+In the peered network, the hostnames of the nodes resolve to private IP addresses.
+|xref:clouds:private-network.adoc[]
+|===
+
+Capella connections use TLS, so their connection strings start with `couchbases://`.
+
+[#connection-string-format]
+== Connection String Format
+
+A connection string has the following format:
+
+[source,text]
+----
+<scheme>://<host>[:<port>][,<host>[:<port>]...][?<name>=<value>[&<name>=<value>...]]
+----
+
+Scheme::
+Sets the protocol, and whether the connection is encrypted.
+See <<schemes>>.
+
+Hosts::
+One or more hostnames or IP addresses, separated by commas.
+Enclose an IPv6 address in square brackets, for example `[2001:db8::1]`.
+See <<find-nodes>>.
+
+Port::
+Optional.
+Add a port when your cluster uses custom ports.
+See <<ports>>.
+
+Parameters::
+Optional client settings, such as the network to use or a timeout.
+Start the list with a question mark (`?`) and separate parameters with an ampersand (`&`).
+The names of most parameters depend on the client.
+See <<clients>>.
+
+Supply the username and password separately, in the way your client documents.
+
+The following examples show common connection strings:
+
+[cols="3,2",options="header"]
+|===
+|Connection string |Use
+
+|`couchbases://cb.<RANDOM>.cloud.couchbase.com`
+|The public connection string of a Capella cluster
+
+|`couchbases://private-endpoint.<RANDOM>.cloud.couchbase.com?network=external`
+|A Capella private endpoint
+|===
+
+[#schemes]
+== Schemes
+
+[cols="1,3",options="header"]
+|===
+|Scheme |Use
+
+|`couchbases://`
+|Connects with TLS.
+Use this scheme for Capella, and for production clusters.
+
+|`couchbase://`
+|Connects without encryption.
+Use this scheme for development, or on a trusted network.
+
+|`couchbase2://`
+|Connects through Cloud Native Gateway, for clusters on Kubernetes or OpenShift, and for self-managed clusters.
+See xref:cloud-native-gateway:intro:about-cng.adoc[Cloud Native Gateway].
+
+|`https://` and `http://`
+|Accepted by some command line tools, which connect to the REST API of the cluster.
+Use `https://` for an encrypted connection.
+The Enterprise Analytics SDKs also use these schemes.
+|===
+
+Support for `couchbase2://` starts with Go SDK 2.7, Java SDK 3.5, Kotlin SDK 1.2, and Scala SDK 1.5.
+For other SDKs, see the Managing Connections page in the documentation for your xref:home::sdk.adoc[SDK].
+
+[#find-nodes]
+== How Clients Find the Nodes
+
+A client uses the hosts in the connection string to make its first connection.
+The cluster then sends the client a cluster map, which lists every node and the services each node runs.
+The client uses the addresses in the map to connect to the nodes directly.
+
+Your network must allow the client to reach every node that runs a service it uses, as well as the hosts in the connection string.
+
+[#multiple-hosts]
+=== List Several Hosts
+
+With several hosts in the connection string, a client can make its first connection when one of the nodes is unavailable.
+List nodes that run the Data Service.
+
+[#dns-srv]
+=== Use DNS SRV Records
+
+A DNS SRV record lets you use 1 hostname for a list of nodes.
+When nodes change, you update the DNS records and keep the same connection string.
+
+Capella creates these records for you.
+The public connection string of a cluster has 1 hostname, and the client looks up the nodes.
+
+A client looks up DNS SRV records when the connection string has both of the following:
+
+* The `couchbase://` or `couchbases://` scheme.
+* 1 hostname, with no port.
+
+[#networks]
+== Internal and External Addresses
+
+A node can have 2 sets of addresses:
+
+* The `default` network has the addresses that the nodes use to connect to each other.
+* The `external` network has alternate addresses, for clients that connect from a different network.
+
+When you enable private endpoints, the `external` network has the private endpoint addresses.
+The `default` network has the addresses for VPC peering and public connections.
+
+Many clients compare the address you connect to with the addresses in the cluster map, and select the matching network.
+To select the network yourself, add the `network` parameter:
+
+[cols="1,3",options="header"]
+|===
+|Parameter |Use
+
+|`network=external`
+|Your client connects through a private endpoint.
+
+|`network=default`
+|Your client connects through VPC peering or the public address, and the cluster also has private endpoints.
+|===
+
+For the SDK versions that select the private endpoint network automatically, see the instructions for your cloud provider in xref:security:private-endpoints.adoc[].
+
+If a client makes its first connection and then times out when it connects to individual nodes, check the node addresses in its logs.
+If the addresses belong to the other network, set the `network` parameter.
+
+[#clients]
+== Address Formats by Client
+
+Clients take the address of a cluster in different ways:
+
+[cols="2,3,3",options="header"]
+|===
+|Client |Address format |Notes
+
+|SDKs
+|A connection string
+|Most parameter names depend on the SDK.
+For example, the Data Service timeout is `timeout.kvTimeout` in Java and `kv_timeout` in Go.
+See the documentation for your xref:home::sdk.adoc[SDK].
+
+|xref:n1ql:n1ql-intro/cbq.adoc[cbq]
+|`couchbases://`, `couchbase://`, `https://`, or `http://`, with 1 host
+|To set a port, use `https://` or `http://`.
+
+|`cbbackupmgr`
+|`couchbases://`, `couchbase://`, `https://`, `http://`, or a host and port
+|With the `couchbases://` and `couchbase://` schemes, you can use a hostname that has DNS SRV records.
+See xref:server:backup-restore:cbbackupmgr.adoc[cbbackupmgr].
+
+|XDCR
+|A hostname or IP address, with no scheme
+|Remove `couchbases://` from the public connection string.
+See xref:clusters:xdcr/manage-xdcr-replications.adoc[].
+
+|xref:kafka-connector:ROOT:cloud.adoc[Kafka connector]
+|A list of hosts in `couchbase.seed.nodes`
+|Set the network in `couchbase.network`.
+
+|xref:elasticsearch-connector:ROOT:configuration.adoc[Elasticsearch connector]
+|A list of hosts in `hosts`
+|Set the network in `network`, and TLS in `secureConnection`.
+
+|xref:spark-connector:ROOT:configuration.adoc[Spark connector]
+|A connection string in `spark.couchbase.connectionString`
+|You can also use hostnames with no scheme.
+
+|Sync Gateway
+|A connection string in the `server` property
+|See xref:sync-gateway:start-here:get-started-configure.adoc[].
+
+|Couchbase Lite
+|A `wss://` or `ws://` URL
+|Couchbase Lite connects to Sync Gateway or App Services, which connects to the cluster.
+
+|Enterprise Analytics SDKs
+|An `https://` or `http://` URL
+|The URL can be the address of a load balancer.
+|===
+
+[#ports]
+== Ports
+
+Clients use the following ports for their first connection, unless you set another port:
+
+[cols="2,1,1",options="header"]
+|===
+|Connection |With TLS |Without TLS
+
+|Data Service, used by `couchbases://` and `couchbase://`
+|11207
+|11210
+
+|Cluster administration, used by `https://` and `http://`
+|18091
+|8091
+|===
+
+After the first connection, clients also use the ports of the other services.
+
+Private endpoints use their own port ranges.
+See xref:security:private-endpoints.adoc[].
+For the ports of each service, see xref:server:install:install-ports.adoc[Couchbase Server Ports].
+
+[#next-steps]
+== Next Steps
+
+* xref:get-started:connect.adoc[]
+* xref:clouds:connection-troubleshooting.adoc[]
+* xref:security:private-endpoints.adoc[]
+* xref:clouds:private-network.adoc[]
